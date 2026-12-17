@@ -131,6 +131,8 @@ export function ProduccionLista({ recargaToken }: Props) {
   const cambiarFiltros = (parcial: Partial<FiltrosOrdenes>) => {
     setPagina(1)
     setFiltros((f) => ({ ...f, ...parcial }))
+    /* Al cambiar de filtro se suelta la selección: no se actúa sobre muebles que no se ven. */
+    setElegidas(new Map())
   }
   const nFiltros = filtrosActivos(filtros)
   const limpiarFiltros = () => {

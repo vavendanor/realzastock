@@ -87,6 +87,17 @@ chequeo('el operario no puede mover muebles', negado(await como(U.corte, `select
 await planificar(U.admin, [sofa], null)
 chequeo('quitar del plan lo saca de la estación sin perder dónde iba', (await pendientes(U.costura)).length === 0 && (await leer(sofa)).estacion === 'costura')
 
+console.log('== Devuelto aunque Shopify lo tenía preparado')
+const d = await orden()
+const subir = () => como('sync', `select marcar_fabricadas_shopify($1) n`, [[d]])
+await q(`update ordenes_fabricacion set shopify_preparado = true where id = $1`, [d])
+await subir()
+await como(U.admin, `select mover_a_estacion($1, 'produccion')`, [[d]])
+chequeo('la sincronización no lo vuelve a dar por fabricado', (await subir()).r?.[0].n === 0 && (await leer(d)).estado === 'por_fabricar')
+await q(`update ordenes_fabricacion set shopify_preparado = false where id = $1`, [d])
+await q(`update ordenes_fabricacion set shopify_preparado = true where id = $1`, [d])
+chequeo('si se despreparó y preparó de nuevo, vuelve a valer', (await subir()).r?.[0].n === 1)
+
 console.log('== Funciones antiguas y registro')
 for (const sql of [`select marcar_etapa('${sofa}', 'b', true)`, `select avanzar_estado_orden('${sofa}')`, `select * from guardar_cambios_etapas('[]')`]) chequeo(`retirada: ${sql.slice(7, 30)}`, negado(await como(U.admin, sql)))
 chequeo('queda quién trabajó en cada estación', (await q(`select count(*)::int n from registro_cambios where tabla = 'orden_estaciones' and usuario_id = $1`, [U.corte]))[0].n > 0)

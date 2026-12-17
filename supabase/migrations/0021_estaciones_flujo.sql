@@ -7,7 +7,10 @@
 
 alter table public.ordenes_fabricacion
   add column estacion estacion_produccion,
-  add column planificado_para date;
+  add column planificado_para date,
+  -- El administrador lo devolvió al taller aunque Shopify lo tenía preparado: la
+  -- sincronización no lo vuelve a dar por fabricado.
+  add column ignorar_preparado boolean not null default false;
 
 create index ordenes_fabricacion_estacion_idx on public.ordenes_fabricacion (estacion, planificado_para)
   where estacion is not null;
@@ -87,6 +90,10 @@ as $$
 begin
   if new.estado <> 'por_fabricar' or new.cancelado_en is not null then
     new.estacion := null;
+  end if;
+  -- Si Shopify deja de tenerlo preparado, el próximo "preparado" vuelve a valer.
+  if old.shopify_preparado and not new.shopify_preparado then
+    new.ignorar_preparado := false;
   end if;
   return new;
 end;
@@ -374,9 +381,30 @@ begin
 
   update ordenes_fabricacion
   set estacion = p_estacion, estado = 'por_fabricar', listo = false, listo_en = null, listo_origen = null,
-      planificado_para = coalesce(planificado_para, hoy_en_chile()), actualizado_en = now()
+      planificado_para = coalesce(planificado_para, hoy_en_chile()),
+      ignorar_preparado = ignorar_preparado or shopify_preparado or coalesce(listo_origen = 'shopify', false),
+      actualizado_en = now()
   where id = any(v_ids);
   return cardinality(v_ids);
+end;
+$$;
+
+-- La sincronización no sube lo que se devolvió al taller.
+create or replace function public.marcar_fabricadas_shopify(p_ids uuid[], p_cuando timestamptz default null)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_subidas integer;
+begin
+  update ordenes_fabricacion
+  set listo = true, listo_en = coalesce(p_cuando, now()), listo_origen = 'shopify', estado = 'fabricado', actualizado_en = now()
+  where id = any(p_ids) and estado = 'por_fabricar' and not listo and cancelado_en is null and not ignorar_preparado;
+
+  get diagnostics v_subidas = row_count;
+  return v_subidas;
 end;
 $$;
 

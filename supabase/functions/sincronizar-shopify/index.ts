@@ -133,7 +133,7 @@ export interface PedidoShopify {
   /* FULFILLED = "Preparado"; PARTIALLY_FULFILLED = "Parcialmente preparado"... */
   displayFulfillmentStatus?: string | null
   /* Cuándo se preparó (para fechar el LISTO). */
-  fulfillments?: { createdAt: string }[] | null
+  fulfillments?: { createdAt: string; status?: string | null; displayStatus?: string | null }[] | null
   customer: { displayName: string | null } | null
   shippingLine: { title: string | null } | null
   shippingAddress: {
@@ -515,7 +515,7 @@ const QUERY_PEDIDOS = `query($q: String, $after: String) {
       shippingAddress { name address1 address2 city province phone }
       tela: metafield(namespace: "custom", key: "tela") { value }
       patas: metafield(namespace: "custom", key: "patas") { value }
-      fulfillments(first: 10) { createdAt }
+      fulfillments(first: 10) { createdAt status displayStatus }
       lineItems(first: ${LINEAS_POR_PEDIDO}) {
         pageInfo { hasNextPage }
         nodes {
@@ -608,6 +608,9 @@ export interface Almacen {
   /* Sube a "fabricado" lo que Shopify tiene preparado. La base de datos solo
      acepta las que siguen "por fabricar"; devuelve cuántas subió. */
   marcarFabricadas(ids: string[], cuando: string | null): Promise<number>
+  /* Pedido entregado o retirado según Shopify. Si quedan muebles sin fabricar en
+     la app no cambia nada; devuelve cuántos quedaron como entregados. */
+  marcarEntregado(shopifyOrderId: string): Promise<number>
   finalizar(ultima: string | null, ordenes: number, error: string | null): Promise<void>
 }
 
@@ -700,6 +703,12 @@ export function almacenSupabase(admin: any): Almacen { // eslint-disable-line @t
       }
       return subidas
     },
+    async marcarEntregado(shopifyOrderId) {
+      const { data, error } = await admin.rpc('marcar_entregado_pedido', { p_shopify_order_id: shopifyOrderId, p_usuario: null })
+      if (error && /sin fabricar/.test(error.message)) return 0
+      falla('No se pudo marcar el pedido entregado', error)
+      return Number(data ?? 0)
+    },
     async finalizar(ultima, ordenes, errorTexto) {
       const { error } = await admin.rpc('finalizar_sync_shopify', { p_ultima: ultima, p_ordenes: ordenes, p_error: errorTexto })
       falla('No se pudo registrar el cierre de la sincronización', error)
@@ -711,6 +720,16 @@ export function almacenSupabase(admin: any): Almacen { // eslint-disable-line @t
 // ------------------------------------------------------------
 // 6. La sincronización
 // ------------------------------------------------------------
+/* ¿Shopify da el pedido completo por entregado o retirado? */
+export function entregadoEnShopify(p: Pick<PedidoShopify, 'displayFulfillmentStatus' | 'fulfillments'>) {
+  const envios = (p.fulfillments ?? []).filter((e) => e.status === 'SUCCESS')
+  return (
+    p.displayFulfillmentStatus === 'FULFILLED' &&
+    envios.length > 0 &&
+    envios.every((e) => e.displayStatus === 'DELIVERED' || e.displayStatus === 'PICKED_UP')
+  )
+}
+
 export interface OpcionesCorrida {
   dry: boolean
   /* En modo dry, incluir todas las filas mapeadas (sin datos personales). */
@@ -1148,6 +1167,8 @@ export async function sincronizar(opts: OpcionesCorrida, deps: DepsCorrida): Pro
         const ids = grupo.claves.map((c) => idPorClave.get(c)).filter((id): id is string => Boolean(id))
         if (ids.length) r.preparado.subidas += await almacen.marcarFabricadas(ids, grupo.cuando)
       }
+      /* Entregado directo en Shopify: se refleja en la app. */
+      for (const p of enRango) if (!p.cancelledAt && entregadoEnShopify(p)) await almacen.marcarEntregado(p.id)
     } catch (err) {
       r.errores.push(err instanceof Error ? err.message : 'Error al guardar en la base de datos.')
       return false
