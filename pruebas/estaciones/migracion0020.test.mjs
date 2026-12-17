@@ -30,7 +30,7 @@ const ADMIN = '00000000-0000-0000-0000-00000000000a', OPER = '00000000-0000-0000
 for (const f of archivos.filter((f) => f < '0020')) await aplicar(f)
 await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values ('${ADMIN}', 'a@x.cl', '{}'), ('${OPER}', 'b@x.cl', '{}');
   update usuarios set rol = 'administrador' where id = '${ADMIN}'; update usuarios set rol = 'bodega' where id = '${OPER}';`)
-for (const f of archivos.filter((f) => f >= '0020')) await aplicar(f)
+for (const f of archivos.filter((f) => f >= '0020' && f < '0021')) await aplicar(f)
 await db.exec(`insert into ordenes_fabricacion (numero, pedido_numero, shopify_order_id, shopify_line_item_id, pedido_creado_en)
   values ('T1', 'T1', 'o1', 'l1', now())`)
 const orden = (await q(`select id from ordenes_fabricacion`))[0].id
