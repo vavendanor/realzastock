@@ -12,9 +12,9 @@ export const ORIGEN_LABEL: Record<OrigenOrden, string> = {
 export const ORDEN_ORIGENES: OrigenOrden[] = ['tienda_en_linea', 'manual_shopify']
 
 export const ESTADO_ORDEN_LABEL: Record<EstadoOrden, string> = {
-  por_fabricar: 'Por fabricar',
+  por_fabricar: 'Pendiente',
   fabricado: 'Fabricado',
-  en_despacho: 'En despacho',
+  en_despacho: 'Fabricado',
   entregado: 'Entregado',
 }
 

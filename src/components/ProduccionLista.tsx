@@ -1,14 +1,11 @@
 import { Factory, FilterX, SlidersHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useCambiosPendientes } from '../hooks/useCambiosPendientes'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
 import {
   contarOrdenesPorEstado,
   contarOrdenesTotales,
   ESTADO_ORDEN_LABEL,
-  etapasBloqueadas,
-  ETAPAS,
   fechaLocal,
   FILTROS_ORDENES_VACIOS,
   filtrosActivos,
@@ -16,7 +13,6 @@ import {
   LIMITE_ORDENES,
   listarOpcionesFiltro,
   listarOrdenes,
-  ORDEN_ESTADOS_ORDEN,
   ORDEN_ORIGENES,
   ORIGEN_LABEL,
   type ConteoEstados,
@@ -25,8 +21,12 @@ import {
 } from '../lib/ordenes'
 import { faltaColorTela, mencionaPatas, preparadoPorShopify, shopifyDesmarco } from '../lib/avisosOrden'
 import { paginar, POR_PAGINA_INICIAL } from '../lib/paginar'
-import type { Etapa, OrdenFabricacion } from '../types'
-import { CasillaEtapa } from './CasillaEtapa'
+import { calcularPlazo, hoyEnChile, inicioDelPlazo, semaforoDelPlazo, type Calendario } from '../lib/diasHabiles'
+import { ESTACION_LABEL } from '../lib/estaciones'
+import { leerCalendario } from '../lib/feriados'
+import type { EstadoOrden, OrdenFabricacion } from '../types'
+import { BarraPlan } from './BarraPlan'
+import { SemanaPlan } from './SemanaPlan'
 import { Button } from './ui/Button'
 import { Card } from './ui/Card'
 import { Checkbox } from './ui/Checkbox'
@@ -41,6 +41,9 @@ interface Props {
   recargaToken: number
 }
 
+
+/* Lo que quedó "en despacho" de la versión anterior se muestra como fabricado. */
+const ESTADOS_GENERALES: EstadoOrden[] = ['por_fabricar', 'fabricado', 'entregado']
 
 type Atajo = { id: string; etiqueta: string; rango: () => [string, string] }
 
@@ -120,6 +123,8 @@ export function ProduccionLista({ recargaToken }: Props) {
   const [porPagina, setPorPagina] = useState<number>(POR_PAGINA_INICIAL)
   /* Para ignorar respuestas viejas si el usuario cambia filtros rápido. */
   const peticion = useRef(0)
+  /* Sube cada vez que se planifica o mueve algo, para volver a pedir los datos. */
+  const [version, setVersion] = useState(0)
 
   const fechasInvertidas = Boolean(filtros.desde && filtros.hasta && filtros.desde > filtros.hasta)
   /* Al cambiar un filtro se vuelve a la página 1: la lista nueva puede ser más corta que la página en que se estaba. */
@@ -127,7 +132,6 @@ export function ProduccionLista({ recargaToken }: Props) {
     setPagina(1)
     setFiltros((f) => ({ ...f, ...parcial }))
   }
-  /* Al elegir pedidos, "por fabricar" es el punto de partida y no cuenta como filtro puesto. */
   const nFiltros = filtrosActivos(filtros)
   const limpiarFiltros = () => {
     setPagina(1)
@@ -174,34 +178,11 @@ export function ProduccionLista({ recargaToken }: Props) {
 
   useEffect(() => {
     void cargarLista()
-  }, [cargarLista, recargaToken])
+  }, [cargarLista, recargaToken, version])
 
   useEffect(() => {
     void cargarResumen()
-  }, [cargarResumen, recargaToken])
-
-  /* Las casillas NO guardan al instante: los cambios quedan pendientes en el
-     almacén compartido (hooks/useCambiosPendientes) hasta que se pulsa "Guardar"
-     en la barra de abajo. Aquí `ordenes` es siempre lo que dice el servidor; lo
-     pendiente se superpone al mostrarlo. */
-  const cp = useCambiosPendientes()
-  const { conciliar, suscribirRecarga } = cp
-
-  /* Quita los cambios que el servidor ya cumplió (por ejemplo, la sincronización
-     marcó "fabricado" desde Shopify) y marca los que ya no se podrían guardar. */
-  useEffect(() => {
-    conciliar(ordenes)
-  }, [ordenes, conciliar])
-
-  /* Después de guardar, la lista se vuelve a pedir al servidor. */
-  useEffect(
-    () =>
-      suscribirRecarga(() => {
-        void cargarLista()
-        void cargarResumen()
-      }),
-    [suscribirRecarga, cargarLista, cargarResumen],
-  )
+  }, [cargarResumen, recargaToken, version])
 
   const abrir = (o: OrdenFabricacion) => navigate(`/pedidos/${o.id}`)
 
@@ -211,30 +192,94 @@ export function ProduccionLista({ recargaToken }: Props) {
   const paginador = (
     <Paginador pagina={pag} porPagina={porPagina} unidad={pag.total === 1 ? 'orden' : 'órdenes'} alCambiarPagina={setPagina} alCambiarPorPagina={(n) => { setPorPagina(n); setPagina(1) }} />
   )
-  const casilla = (o: OrdenFabricacion, etapa: Etapa, etiqueta: string, grande: boolean) => (
-    <CasillaEtapa
-      key={etapa}
-      etiqueta={etiqueta}
-      descripcion={`${etiqueta} del pedido ${o.numero}`}
-      marcada={cp.valorEfectivo(o, etapa)}
-      deshabilitada={etapasBloqueadas(o)}
-      pendiente={cp.esPendiente(o.id, etapa)}
-      problema={cp.esProblema(o.id, etapa)}
-      onCambiar={(v) => cp.marcar(o, etapa, v)}
-      grande={grande}
-    />
+  /* ---------------- Selección y plan ---------------- */
+  const [elegidas, setElegidas] = useState<Map<string, OrdenFabricacion>>(new Map())
+  const [calendario, setCalendario] = useState<Calendario | null>(null)
+  const hoy = hoyEnChile()
+
+  useEffect(() => {
+    leerCalendario()
+      .then(setCalendario)
+      .catch((err) => setError(mensajeError(err, 'No se pudo leer el calendario de feriados')))
+  }, [])
+
+  const alternar = (o: OrdenFabricacion) =>
+    setElegidas((m) => {
+      const n = new Map(m)
+      if (!n.delete(o.id)) n.set(o.id, o)
+      return n
+    })
+  const elegirVarias = (lista: OrdenFabricacion[], elegir: boolean) =>
+    setElegidas((m) => {
+      const n = new Map(m)
+      for (const o of lista) {
+        if (elegir) n.set(o.id, o)
+        else n.delete(o.id)
+      }
+      return n
+    })
+  const todasVisibles = visibles.length > 0 && visibles.every((o) => elegidas.has(o.id))
+  const alHacer = () => {
+    setElegidas(new Map())
+    setVersion((v) => v + 1)
+  }
+
+  const casillaElegir = (o: OrdenFabricacion, grande: boolean) => (
+    <label
+      onClick={(e) => e.stopPropagation()}
+      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: grande ? 44 : 28, minHeight: grande ? 44 : 28, cursor: 'pointer' }}
+    >
+      <input
+        type="checkbox"
+        checked={elegidas.has(o.id)}
+        aria-label={`Elegir el mueble ${o.numero}`}
+        onChange={() => alternar(o)}
+        style={{ width: 18, height: 18, accentColor: 'var(--action-accent)', cursor: 'pointer', margin: 0 }}
+      />
+    </label>
   )
+
+  const plazo = (o: OrdenFabricacion) => {
+    if (o.estado !== 'por_fabricar' || !calendario) return null
+    const semaforo = semaforoDelPlazo(calcularPlazo(inicioDelPlazo(o), hoy, calendario))
+    return (
+      <span
+        data-plazo={semaforo.color}
+        style={{
+          display: 'inline-block',
+          padding: '2px 8px',
+          borderRadius: 'var(--radius-pill)',
+          font: 'var(--fw-bold) var(--text-body-xs)/1.3 var(--font-sans)',
+          whiteSpace: 'nowrap',
+          background: semaforo.color === 'rojo' ? 'var(--state-danger-soft)' : semaforo.color === 'amarillo' ? 'var(--state-warning-soft)' : 'var(--state-success-soft)',
+          color: semaforo.color === 'rojo' ? 'var(--state-danger)' : 'var(--tinta-700)',
+        }}
+      >
+        {semaforo.texto}
+      </span>
+    )
+  }
+
+  const enTaller = (o: OrdenFabricacion) => {
+    if (o.estado !== 'por_fabricar') return null
+    if (!o.planificadoPara || !o.estacion) return <span style={{ font: 'var(--type-caption)', color: 'var(--text-faint)' }}>Sin planificar</span>
+    return (
+      <span style={{ font: 'var(--type-caption)', color: 'var(--text-body)' }}>
+        <strong>{ESTACION_LABEL[o.estacion]}</strong> · {formatearFechaPedido(o.planificadoPara)}
+      </span>
+    )
+  }
 
   /* ---------------- Resumen por estado ---------------- */
   const resumen = (
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: esEscritorio ? `repeat(${ORDEN_ESTADOS_ORDEN.length},1fr)` : 'repeat(2,1fr)',
+        gridTemplateColumns: esEscritorio ? `repeat(${ESTADOS_GENERALES.length},1fr)` : 'repeat(2,1fr)',
         gap: 'var(--space-3)',
       }}
     >
-      {ORDEN_ESTADOS_ORDEN.map((estado) => {
+      {ESTADOS_GENERALES.map((estado) => {
         const activo = filtros.estado === estado
         return (
           <Card
@@ -288,7 +333,7 @@ export function ProduccionLista({ recargaToken }: Props) {
           size={tamano}
           value={filtros.estado}
           onChange={(e) => cambiarFiltros({ estado: e.target.value as FiltrosOrdenes['estado'] })}
-          options={[{ value: 'todos', label: 'Todos' }, ...ORDEN_ESTADOS_ORDEN.map((e) => ({ value: e, label: ESTADO_ORDEN_LABEL[e] }))]}
+          options={[{ value: 'todos', label: 'Todos' }, ...ESTADOS_GENERALES.map((e) => ({ value: e, label: ESTADO_ORDEN_LABEL[e] }))]}
         />
         <Select
           label="Origen"
@@ -381,6 +426,20 @@ export function ProduccionLista({ recargaToken }: Props) {
 
   const columnas: Column<OrdenFabricacion>[] = [
     {
+      key: 'elegir',
+      align: 'center',
+      header: (
+        <input
+          type="checkbox"
+          checked={todasVisibles}
+          aria-label="Elegir todos los muebles de esta página"
+          onChange={() => elegirVarias(visibles, !todasVisibles)}
+          style={{ width: 18, height: 18, accentColor: 'var(--action-accent)', cursor: 'pointer', margin: 0, verticalAlign: 'middle' }}
+        />
+      ),
+      render: (o) => casillaElegir(o, false),
+    },
+    {
       key: 'numero',
       header: 'N° y estado',
       render: (o) => (
@@ -388,8 +447,7 @@ export function ProduccionLista({ recargaToken }: Props) {
           <span className="rh-num" style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>
             {o.numero}
           </span>
-          <EstadoOrdenBadge estado={cp.ordenEfectiva(o).estado} />
-          {cp.hayCambios(o.id) && chip('Sin guardar', 'aviso')}
+          <EstadoOrdenBadge estado={o.estado} />
           {preparadoPorShopify(o) && chip('Preparado en Shopify', 'neutro')}
           {shopifyDesmarco(o) && chip('Shopify ya no lo tiene preparado', 'aviso')}
           {o.origen === 'manual_shopify' && chip('Manual', 'neutro')}
@@ -450,12 +508,8 @@ export function ProduccionLista({ recargaToken }: Props) {
         </div>
       ),
     },
-    ...ETAPAS.map<Column<OrdenFabricacion>>((e) => ({
-      key: e.id,
-      header: e.etiqueta,
-      align: 'center',
-      render: (o) => casilla(o, e.id, e.etiqueta, false),
-    })),
+    { key: 'plazo', header: 'Plazo', render: plazo },
+    { key: 'taller', header: 'Estación y día', render: enTaller },
   ]
 
   /* ---------------- Contenido principal ---------------- */
@@ -479,7 +533,7 @@ export function ProduccionLista({ recargaToken }: Props) {
         </span>
         <h3 style={{ font: 'var(--type-h3)', color: 'var(--text-strong)' }}>Aún no hay órdenes de fabricación</h3>
         <p style={{ font: 'var(--type-body)', color: 'var(--text-muted)', maxWidth: 460 }}>
-          Cada mueble de cada pedido de Shopify aparecerá aquí, con sus casillas B, I, A, C y LISTO para marcar el avance. Todavía no se ha importado
+          Cada mueble de cada pedido de Shopify aparecerá aquí, para planificarlo y seguir su avance por las estaciones. Todavía no se ha importado
           ninguno.
         </p>
       </div>
@@ -532,7 +586,19 @@ export function ProduccionLista({ recargaToken }: Props) {
     <>
       {avisos}
       {resumen}
+      <SemanaPlan
+        dia={filtros.planificado}
+        version={recargaToken + version}
+        alElegir={(planificado) => cambiarFiltros({ planificado })}
+      />
       {tarjetaFiltros}
+      <BarraPlan
+        elegidas={[...elegidas.values()]}
+        filtradas={ordenes.length}
+        alElegirFiltradas={() => elegirVarias(ordenes, true)}
+        alLimpiar={() => setElegidas(new Map())}
+        alHacer={alHacer}
+      />
 
       {esEscritorio ? (
         <Card
@@ -573,8 +639,7 @@ export function ProduccionLista({ recargaToken }: Props) {
                     {subtitulo(o) && <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>{subtitulo(o)}</div>}
                   </div>
                   <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4 }}>
-                    <EstadoOrdenBadge estado={cp.ordenEfectiva(o).estado} />
-                    {cp.hayCambios(o.id) && chip('Sin guardar', 'aviso')}
+                    <EstadoOrdenBadge estado={o.estado} />
                   </div>
                 </div>
                 {(preparadoPorShopify(o) || shopifyDesmarco(o)) && (
@@ -602,15 +667,10 @@ export function ProduccionLista({ recargaToken }: Props) {
                   <div style={{ font: 'var(--type-caption)', color: 'var(--text-body)', marginTop: 'var(--space-2)' }}>{o.notasProduccion}</div>
                 )}
               </div>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1fr 1fr 1fr 1fr 1.9fr',
-                  gap: 'var(--space-2)',
-                  marginTop: 'var(--space-3)',
-                }}
-              >
-                {ETAPAS.map((e) => casilla(o, e.id, e.etiqueta, true))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap', marginTop: 'var(--space-3)' }}>
+                {casillaElegir(o, true)}
+                {plazo(o)}
+                {enTaller(o)}
               </div>
             </Card>
           ))}

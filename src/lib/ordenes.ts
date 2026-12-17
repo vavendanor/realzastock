@@ -1,20 +1,11 @@
-import type { DatosClienteOrden, EstadoOrden, Etapa, OrdenFabricacion, OrigenOrden } from '../types'
-import { ESTADO_ORDEN_LABEL, ORDEN_ESTADOS_ORDEN, ORDEN_ORIGENES, ORIGEN_LABEL } from './etiquetas'
 import type { CambioDeLote } from './cambiosPendientes'
+import type { DatosClienteOrden, Estacion, EstadoOrden, Etapa, OrdenFabricacion, OrigenOrden } from '../types'
+import { ESTADO_ORDEN_LABEL, ORDEN_ESTADOS_ORDEN, ORDEN_ORIGENES, ORIGEN_LABEL } from './etiquetas'
 import { supabase } from './supabaseClient'
 
 export { ESTADO_ORDEN_LABEL, ORDEN_ESTADOS_ORDEN, ORDEN_ORIGENES, ORIGEN_LABEL }
 
-/* Réplica de `avanzar_estado_orden` (migración 0012) para decidir qué botón
-   mostrar. "Por fabricar" no avanza con botón: sale de ahí marcando LISTO.
-   La validación real ocurre en el servidor. */
-export const ESTADO_ORDEN_SIGUIENTE: Record<EstadoOrden, EstadoOrden | null> = {
-  por_fabricar: null,
-  fabricado: 'en_despacho',
-  en_despacho: 'entregado',
-  entregado: null,
-}
-
+/* Las casillas antiguas (B, I, A, C y LISTO) solo las usa Despachos, que vuelve en la versión siguiente. */
 export const ETAPAS: { id: Etapa; etiqueta: string }[] = [
   { id: 'b', etiqueta: 'B' },
   { id: 'i', etiqueta: 'I' },
@@ -79,7 +70,7 @@ export function fechaLocal(fecha: Date) {
 export const COLUMNAS_ORDEN =
   'id,numero,pedido_numero,shopify_order_id,tipo,modelo,orientacion,cm,color,tela,region,comuna,comuna_revisar,patas,' +
   'fecha_pedido,plazo_desde,titulo_shopify,es_adicional,etapa_b,etapa_i,etapa_a,etapa_c,listo,listo_en,estado,cancelado_en,notas_produccion,' +
-  'origen,origen_shopify,despachado_en,actualizado_en,pedido_creado_en,shopify_preparado,listo_origen'
+  'origen,origen_shopify,despachado_en,actualizado_en,pedido_creado_en,shopify_preparado,listo_origen,estacion,planificado_para'
 
 export interface OrdenRaw {
   id: string
@@ -118,6 +109,8 @@ export interface OrdenRaw {
   pedido_creado_en: string
   shopify_preparado: boolean
   listo_origen: 'app' | 'shopify' | null
+  estacion?: Estacion | null
+  planificado_para?: string | null
 }
 
 export function aplanarOrden(raw: OrdenRaw): OrdenFabricacion {
@@ -157,6 +150,8 @@ export function aplanarOrden(raw: OrdenRaw): OrdenFabricacion {
     pedidoCreadoEn: raw.pedido_creado_en,
     shopifyPreparado: raw.shopify_preparado,
     listoOrigen: raw.listo_origen,
+    estacion: raw.estacion ?? null,
+    planificadoPara: raw.planificado_para ?? null,
   }
 }
 
@@ -187,6 +182,8 @@ export interface FiltrosOrdenes {
   tela: string
   origen: OrigenOrden | 'todos'
   incluirAdicionales: boolean
+  /* Día planificado (YYYY-MM-DD) o vacío. */
+  planificado: string
 }
 
 export const FILTROS_ORDENES_VACIOS: FiltrosOrdenes = {
@@ -198,11 +195,12 @@ export const FILTROS_ORDENES_VACIOS: FiltrosOrdenes = {
   tela: '',
   origen: 'todos',
   incluirAdicionales: false,
+  planificado: '',
 }
 
 /* Cuántos filtros (sin contar "mostrar adicionales") están puestos. */
 export function filtrosActivos(f: FiltrosOrdenes) {
-  return [f.desde, f.hasta, f.estado !== 'todos' ? f.estado : '', f.comuna, f.modelo, f.tela, f.origen !== 'todos' ? f.origen : ''].filter(
+  return [f.desde, f.hasta, f.estado !== 'todos' ? f.estado : '', f.comuna, f.modelo, f.tela, f.origen !== 'todos' ? f.origen : '', f.planificado].filter(
     Boolean,
   ).length
 }
@@ -215,7 +213,10 @@ function aplicarFiltros<T>(consultaInicial: T, filtros: FiltrosOrdenes): T {
   let consulta: any = consultaInicial
   consulta = consulta.is('cancelado_en', null)
   if (!filtros.incluirAdicionales) consulta = consulta.eq('es_adicional', false)
-  if (filtros.estado !== 'todos') consulta = consulta.eq('estado', filtros.estado)
+  /* "Fabricado" incluye lo que quedó "en despacho" de la versión anterior. */
+  if (filtros.estado === 'fabricado') consulta = consulta.in('estado', ['fabricado', 'en_despacho'])
+  else if (filtros.estado !== 'todos') consulta = consulta.eq('estado', filtros.estado)
+  if (filtros.planificado) consulta = consulta.eq('planificado_para', filtros.planificado)
   if (filtros.desde) consulta = consulta.gte('fecha_pedido', filtros.desde)
   if (filtros.hasta) consulta = consulta.lte('fecha_pedido', filtros.hasta)
   if (filtros.comuna) consulta = consulta.eq('comuna', filtros.comuna)
@@ -312,7 +313,9 @@ export async function contarOrdenesPorEstado(incluirAdicionales: boolean): Promi
   }
 
   const conteos = await Promise.all(ORDEN_ESTADOS_ORDEN.map(contar))
-  return Object.fromEntries(ORDEN_ESTADOS_ORDEN.map((e, i) => [e, conteos[i]])) as ConteoEstados
+  const total = Object.fromEntries(ORDEN_ESTADOS_ORDEN.map((e, i) => [e, conteos[i]])) as ConteoEstados
+  /* Lo "en despacho" de la versión anterior se cuenta como fabricado. */
+  return { ...total, fabricado: total.fabricado + total.en_despacho, en_despacho: 0 }
 }
 
 /* ¿Hay alguna orden en el sistema (adicionales incluidos)? Distingue "todavía
@@ -416,16 +419,6 @@ export async function obtenerOrden(id: string): Promise<OrdenCompleta> {
   }
 }
 
-export async function marcarEtapa(ordenId: string, etapa: Etapa, valor: boolean): Promise<OrdenFabricacion> {
-  const { data, error } = await supabase.rpc('marcar_etapa', {
-    p_orden_id: ordenId,
-    p_etapa: etapa,
-    p_valor: valor,
-  })
-  if (error) throw new Error(error.message)
-  return aplanarOrden(data as unknown as OrdenRaw)
-}
-
 /* Aplica de una vez un lote de casillas (guardar_cambios_etapas, migración 0017):
    todo o nada, con comparación contra el valor esperado. Si el servidor rechaza
    el lote, lanza un error con "code" y "details" (el detalle de los problemas,
@@ -437,8 +430,45 @@ export async function guardarCambiosEtapas(cambios: CambioDeLote[]): Promise<Ord
   return ((data ?? []) as unknown as OrdenRaw[]).map(aplanarOrden)
 }
 
-export async function avanzarEstadoOrden(ordenId: string): Promise<EstadoOrden> {
-  const { data, error } = await supabase.rpc('avanzar_estado_orden', { p_orden_id: ordenId })
+/* Poner (o quitar, con fecha null) muebles en el plan de un día. Lo nuevo parte en Corte. */
+export async function planificarMuebles(ids: string[], fecha: string | null): Promise<void> {
+  const { error } = await supabase.rpc('planificar_muebles', { p_orden_ids: ids, p_fecha: fecha })
   if (error) throw new Error(error.message)
-  return data as EstadoOrden
+}
+
+/* Para partir con lo ya empezado y para devolver muebles con fallas. */
+export async function moverAEstacion(ids: string[], estacion: Estacion): Promise<void> {
+  const { error } = await supabase.rpc('mover_a_estacion', { p_orden_ids: ids, p_estacion: estacion })
+  if (error) throw new Error(error.message)
+}
+
+/* Cuántos muebles hay planificados en cada día del rango. */
+export async function contarPlanificados(desde: string, hasta: string): Promise<Record<string, number>> {
+  const { data, error } = await supabase
+    .from('ordenes_fabricacion')
+    .select('planificado_para')
+    .is('cancelado_en', null)
+    .gte('planificado_para', desde)
+    .lte('planificado_para', hasta)
+    .limit(1000)
+  if (error) throw new Error(error.message)
+  const dias: Record<string, number> = {}
+  for (const f of (data ?? []) as { planificado_para: string }[]) dias[f.planificado_para] = (dias[f.planificado_para] ?? 0) + 1
+  return dias
+}
+
+export interface AvanceDeEstacion {
+  estacion: Estacion
+  b: boolean
+  i: boolean
+  a: boolean
+  c: boolean
+  listo_en: string | null
+  faltantes: string[]
+}
+
+export async function listarAvance(ordenId: string): Promise<AvanceDeEstacion[]> {
+  const { data, error } = await supabase.from('orden_estaciones').select('estacion,b,i,a,c,listo_en,faltantes').eq('orden_id', ordenId)
+  if (error) throw new Error(error.message)
+  return (data ?? []) as AvanceDeEstacion[]
 }

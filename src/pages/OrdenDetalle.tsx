@@ -1,23 +1,16 @@
-import { ArrowLeft, ArrowRight, ClipboardList, MapPin, Phone, TriangleAlert, User } from 'lucide-react'
+import { ArrowLeft, ClipboardList, MapPin, Phone, TriangleAlert, User } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { CasillaEtapa } from '../components/CasillaEtapa'
+import { AvanceTaller } from '../components/AvanceTaller'
 import { Shell } from '../components/layout/Shell'
 import { Breadcrumb } from '../components/ui/Breadcrumb'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EstadoOrdenBadge } from '../components/ui/EstadoOrdenBadge'
-import { useCambiosPendientes } from '../hooks/useCambiosPendientes'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
-import { faltaColorTela, mencionaPatas, preparadoPorShopify, shopifyDesmarco } from '../lib/avisosOrden'
-import { formatearFechaHora, formatearTelefono, normalizarTelefono, telefonoValido } from '../lib/format'
+import { faltaColorTela, mencionaPatas, shopifyDesmarco } from '../lib/avisosOrden'
+import { formatearTelefono, normalizarTelefono, telefonoValido } from '../lib/format'
 import {
-  avanzarEstadoOrden,
-  ESTADO_ORDEN_LABEL,
-  ESTADO_ORDEN_SIGUIENTE,
-  etapasBloqueadas,
-  ETAPAS,
-  formatearFechaPedido,
   obtenerOrden,
   ORIGEN_LABEL,
   type OrdenCompleta,
@@ -36,7 +29,6 @@ export function OrdenDetalle() {
   const [datos, setDatos] = useState<OrdenCompleta | null>(null)
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [guardando, setGuardando] = useState(false)
 
   /* `silenciosa`: vuelve a pedir la orden sin mostrar "Cargando...", para no hacer
      parpadear la pantalla después de guardar cambios. */
@@ -60,17 +52,6 @@ export function OrdenDetalle() {
     void cargar()
   }, [cargar])
 
-  /* Las casillas no guardan al instante: sus cambios quedan pendientes en el almacén
-     compartido hasta pulsar "Guardar" en la barra de abajo. `datos` es lo que dice el
-     servidor; lo pendiente se superpone al mostrarlo. */
-  const cp = useCambiosPendientes()
-  const { conciliar, suscribirRecarga } = cp
-  useEffect(() => {
-    if (datos) conciliar([datos.orden, ...datos.hermanas])
-  }, [datos, conciliar])
-  /* Después de guardar, la orden se vuelve a pedir al servidor. */
-  useEffect(() => suscribirRecarga(() => void cargar(true)), [suscribirRecarga, cargar])
-
   if (cargando) {
     return (
       <Shell eyebrow="ORDEN DE FABRICACIÓN" title="Cargando...">
@@ -90,7 +71,7 @@ export function OrdenDetalle() {
           </span>
           <div style={{ marginTop: 'var(--space-4)' }}>
             <Button variant="secondary" iconLeft={<ArrowLeft size={16} />} onClick={() => navigate('/pedidos')}>
-              Volver a Pedidos
+              Volver a la vista general
             </Button>
           </div>
         </Card>
@@ -99,10 +80,7 @@ export function OrdenDetalle() {
   }
 
   const { orden, hermanas, cliente } = datos
-  const tieneCambios = cp.hayCambios(orden.id)
   const cancelada = orden.canceladoEn !== null
-  const bloqueada = etapasBloqueadas(orden)
-  const siguiente = ESTADO_ORDEN_SIGUIENTE[orden.estado]
   const faltante = faltaColorTela(orden)
   const patasEnNota = mencionaPatas(orden)
   const desmarcadoEnShopify = shopifyDesmarco(orden)
@@ -112,19 +90,6 @@ export function OrdenDetalle() {
     return telefonoValido(digitos) ? formatearTelefono(digitos) : valor
   }
 
-  const avanzar = async () => {
-    setError(null)
-    setGuardando(true)
-    try {
-      await avanzarEstadoOrden(orden.id)
-      await cargar()
-    } catch (err) {
-      setError(mensajeError(err, 'No se pudo actualizar el estado'))
-    } finally {
-      setGuardando(false)
-    }
-  }
-
   const fila = (etiqueta: string, valor: string | null) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-4)', padding: 'var(--space-3) 0', borderTop: '1px solid var(--border-hairline)' }}>
       <span style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>{etiqueta}</span>
@@ -132,84 +97,7 @@ export function OrdenDetalle() {
     </div>
   )
 
-  const avance = (
-    <Card
-      title="Avance de fabricación"
-      subtitle={`Pedido del ${formatearFechaPedido(orden.fechaPedido)}`}
-    >
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: esEscritorio ? 'repeat(5, 1fr)' : '1fr 1fr 1fr 1fr 1.9fr',
-          gap: 'var(--space-2)',
-          marginBottom: 'var(--space-4)',
-        }}
-      >
-        {ETAPAS.map((e) => (
-          <CasillaEtapa
-            key={e.id}
-            grande
-            etiqueta={e.etiqueta}
-            descripcion={`${e.etiqueta} del pedido ${orden.numero}`}
-            marcada={cp.valorEfectivo(orden, e.id)}
-            deshabilitada={bloqueada}
-            pendiente={cp.esPendiente(orden.id, e.id)}
-            problema={cp.esProblema(orden.id, e.id)}
-            onCambiar={(v) => cp.marcar(orden, e.id, v)}
-          />
-        ))}
-      </div>
-
-      {orden.listoEn && (
-        <p style={{ font: 'var(--type-caption)', color: 'var(--text-muted)', marginBottom: 'var(--space-4)' }}>
-          Marcado LISTO el {formatearFechaHora(orden.listoEn)}
-          {preparadoPorShopify(orden) ? ' porque en Shopify el pedido está Preparado.' : ' desde la app.'}
-        </p>
-      )}
-
-      {cancelada && (
-        <p style={{ font: 'var(--type-caption)', color: 'var(--state-danger)' }}>
-          Esta orden fue cancelada en Shopify: no se puede modificar.
-        </p>
-      )}
-
-      {!cancelada && bloqueada && (
-        <p style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
-          La orden ya salió a despacho: sus etapas no se pueden cambiar.
-        </p>
-      )}
-
-      {!cancelada && orden.estado === 'por_fabricar' && (
-        <p style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
-          Marca LISTO cuando el mueble esté terminado: pasará a "Fabricado".
-        </p>
-      )}
-
-      {!cancelada && siguiente && (
-        <div style={{ paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border-hairline)' }}>
-          <Button
-            size={esEscritorio ? 'md' : 'touch'}
-            fullWidth={!esEscritorio}
-            variant="accent"
-            iconLeft={<ArrowRight size={17} />}
-            disabled={guardando || tieneCambios}
-            onClick={() => void avanzar()}
-          >
-            {guardando ? 'Actualizando...' : `Pasar a ${ESTADO_ORDEN_LABEL[siguiente].toLowerCase()}`}
-          </Button>
-          {tieneCambios && (
-            <p style={{ margin: 'var(--space-2) 0 0', font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
-              Guarda primero los cambios de casillas de este mueble (barra de abajo) para poder cambiar su estado.
-            </p>
-          )}
-        </div>
-      )}
-
-      {!cancelada && orden.estado === 'entregado' && (
-        <p style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>Esta orden ya fue entregada.</p>
-      )}
-    </Card>
-  )
+  const avance = <AvanceTaller orden={orden} hermanas={hermanas} alCambiar={() => void cargar(true)} />
 
   const mueble = (
     <Card title="Mueble">
@@ -251,7 +139,7 @@ export function OrdenDetalle() {
           {desmarcadoEnShopify && (
             <div>
               <strong>Shopify ya no lo tiene Preparado.</strong> La app lo había marcado LISTO porque Shopify lo tenía preparado. No se cambió nada: revisa si
-              corresponde quitar LISTO.
+              corresponde devolverlo a una estación.
             </div>
           )}
         </div>
@@ -360,7 +248,7 @@ export function OrdenDetalle() {
         ) : null
       }
     >
-      {esEscritorio && <Breadcrumb items={[{ label: 'Pedidos', to: '/pedidos' }, { label: `Orden ${orden.numero}` }]} />}
+      {esEscritorio && <Breadcrumb items={[{ label: 'Vista general', to: '/pedidos' }, { label: `Orden ${orden.numero}` }]} />}
 
       {error && (
         <Card padding="var(--space-4) var(--space-6)" style={{ borderColor: 'var(--state-danger)' }}>
@@ -379,8 +267,7 @@ export function OrdenDetalle() {
       )}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
-        <EstadoOrdenBadge estado={cp.ordenEfectiva(orden).estado} />
-        {tieneCambios && <span style={{ font: 'var(--type-caption)', color: 'var(--tinta-700)' }}>Sin guardar</span>}
+        <EstadoOrdenBadge estado={orden.estado} />
         {orden.esAdicional && (
           <span style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>Línea adicional (no es un mueble)</span>
         )}

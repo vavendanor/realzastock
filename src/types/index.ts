@@ -49,6 +49,9 @@ export interface OrdenFabricacion {
   despachoProgramado: string | null
   tituloShopify: string | null
   esAdicional: boolean
+  /* Estación donde está pendiente (null: sin planificar o ya terminado) y día en que se planificó hacerlo. */
+  estacion: Estacion | null
+  planificadoPara: string | null
   etapaB: boolean
   etapaI: boolean
   etapaA: boolean
