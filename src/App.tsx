@@ -1,26 +1,16 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { useAppNativa } from './hooks/useAppNativa'
-import { MODULOS_COMERCIALES_ACTIVOS } from './lib/modulos'
-import { HojaNueva } from './pages/HojaNueva'
-import { HojaDetalle } from './pages/HojaDetalle'
-import { Hojas } from './pages/Hojas'
+import { EstacionPagina } from './pages/Estacion'
 import { Inicio } from './pages/Inicio'
-import { Inventario } from './pages/Inventario'
 import { Login } from './pages/Login'
 import { OrdenDetalle } from './pages/OrdenDetalle'
-import { Despachos } from './pages/Despachos'
 import { Pedidos } from './pages/Pedidos'
-import { Probador } from './pages/Probador'
 import { UsuarioNuevo } from './pages/UsuarioNuevo'
 import { Usuarios } from './pages/Usuarios'
-import { Ventas } from './pages/Ventas'
-import { VentaNueva } from './pages/VentaNueva'
 
-/* Módulos visibles: Pedidos (órdenes de fabricación de Shopify: administrador y
-   bodega), Hojas de fabricación y Despachos (administrador y bodega), Probador de
-   colores (administrador y bodega), Inventario de telas y Usuarios (exclusivos de administrador).
-   Ocultos (código intacto): Ventas y el rol vendedor. */
+/* Vista general y Usuarios son del administrador; cada operario entra a su estación.
+   Despachos (pages/Despachos.tsx) queda en el código, sin ruta, para la versión siguiente. */
 function App() {
   useAppNativa()
   return (
@@ -36,43 +26,10 @@ function App() {
         }
       />
 
-      {/* Inventario de telas: solo el administrador (ni bodega ni el APK). */}
-      <Route
-        path="/inventario"
-        element={
-          <ProtectedRoute roles={['administrador']}>
-            <Inventario />
-          </ProtectedRoute>
-        }
-      />
-
-      {/* Ventas (pedidos manuales) está oculto: sin estas rutas, escribir la URL cae en el "*" de abajo y redirige al
-          inicio. Se reactiva con MODULOS_COMERCIALES_ACTIVOS (lib/modulos.ts). */}
-      {MODULOS_COMERCIALES_ACTIVOS && (
-        <>
-          <Route
-            path="/ventas"
-            element={
-              <ProtectedRoute roles={['administrador', 'vendedor']}>
-                <Ventas />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/ventas/nueva"
-            element={
-              <ProtectedRoute roles={['administrador', 'vendedor']}>
-                <VentaNueva />
-              </ProtectedRoute>
-            }
-          />
-        </>
-      )}
-
       <Route
         path="/pedidos"
         element={
-          <ProtectedRoute roles={['administrador', 'bodega']}>
+          <ProtectedRoute roles={['administrador']}>
             <Pedidos />
           </ProtectedRoute>
         }
@@ -80,52 +37,17 @@ function App() {
       <Route
         path="/pedidos/:id"
         element={
-          <ProtectedRoute roles={['administrador', 'bodega']}>
+          <ProtectedRoute roles={['administrador']}>
             <OrdenDetalle />
           </ProtectedRoute>
         }
       />
 
       <Route
-        path="/hojas"
+        path="/estacion"
         element={
-          <ProtectedRoute roles={['administrador', 'bodega']}>
-            <Hojas />
-          </ProtectedRoute>
-        }
-      />
-      <Route
-        path="/hojas/nueva"
-        element={
-          <ProtectedRoute roles={['administrador', 'bodega']}>
-            <HojaNueva />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/hojas/:id"
-        element={
-          <ProtectedRoute roles={['administrador', 'bodega']}>
-            <HojaDetalle />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/despachos"
-        element={
-          <ProtectedRoute roles={['administrador', 'bodega']}>
-            <Despachos />
-          </ProtectedRoute>
-        }
-      />
-
-      <Route
-        path="/probador"
-        element={
-          <ProtectedRoute roles={['administrador', 'bodega']}>
-            <Probador />
+          <ProtectedRoute roles={['operario']}>
+            <EstacionPagina />
           </ProtectedRoute>
         }
       />

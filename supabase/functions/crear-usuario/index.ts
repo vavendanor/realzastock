@@ -21,8 +21,8 @@
 //      (usando SU token, no la service_role, para esa verificación).
 //   2) Si es admin, usa la service_role para crear el usuario en Auth.
 //      Esto dispara el trigger on_auth_user_created (migración 0002),
-//      que crea la fila espejo en "usuarios" con rol 'vendedor'.
-//   3) Si el rol pedido no es 'vendedor', lo actualiza con la misma
+//      que crea la fila espejo en "usuarios" como operario sin estación.
+//   3) Asigna el rol y la estación pedidos con la misma
 //      service_role (que sí puede saltarse la política de RLS que
 //      reserva ese UPDATE a un administrador -- acá el "administrador"
 //      ya se verificó en el paso 1).
@@ -55,7 +55,8 @@ interface Payload {
   email: string
   password: string
   nombre: string
-  rol: 'administrador' | 'vendedor' | 'bodega'
+  rol: 'administrador' | 'operario'
+  estacion?: 'corte' | 'costura' | 'produccion' | null
 }
 
 Deno.serve(async (req) => {
@@ -119,7 +120,7 @@ Deno.serve(async (req) => {
     // 2) Validar el cuerpo de la petición
     // ------------------------------------------------------------
     const payload = (await req.json()) as Partial<Payload>
-    const { email, password, nombre, rol } = payload
+    const { email, password, nombre, rol, estacion } = payload
 
     if (!email || !password || !nombre || !rol) {
       return jsonResponse({ error: 'Faltan datos: email, password, nombre y rol son obligatorios.' }, 400)
@@ -129,8 +130,12 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'La contraseña debe tener al menos 8 caracteres.' }, 400)
     }
 
-    if (!['administrador', 'vendedor', 'bodega'].includes(rol)) {
+    if (!['administrador', 'operario'].includes(rol)) {
       return jsonResponse({ error: 'Rol inválido.' }, 400)
+    }
+
+    if (rol === 'operario' && !['corte', 'costura', 'produccion'].includes(estacion ?? '')) {
+      return jsonResponse({ error: 'Elige la estación del operario.' }, 400)
     }
 
     // ------------------------------------------------------------
@@ -150,20 +155,20 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: errorCrear?.message ?? 'No se pudo crear el usuario.' }, 400)
     }
 
-    // El trigger on_auth_user_created ya creó la fila en "usuarios"
-    // con rol 'vendedor' por defecto. Si el admin pidió otro rol,
-    // se corrige acá.
-    if (rol !== 'vendedor') {
-      const { error: errorActualizarRol } = await admin.from('usuarios').update({ rol }).eq('id', creado.user.id)
+    // El trigger on_auth_user_created ya creó la fila en "usuarios" como
+    // operario sin estación (sin acceso a nada). Aquí se asigna lo pedido.
+    const { error: errorActualizarRol } = await admin
+      .from('usuarios')
+      .update({ rol, estacion: rol === 'operario' ? estacion : null })
+      .eq('id', creado.user.id)
 
-      if (errorActualizarRol) {
-        return jsonResponse(
-          {
-            error: `El usuario se creó, pero no se pudo asignar el rol "${rol}": ${errorActualizarRol.message}. Cámbialo manualmente desde la pantalla de Usuarios.`,
-          },
-          207, // creado, pero con un problema parcial
-        )
-      }
+    if (errorActualizarRol) {
+      return jsonResponse(
+        {
+          error: `El usuario se creó, pero no se pudo asignar su rol: ${errorActualizarRol.message}. Corrígelo en la pantalla de Usuarios.`,
+        },
+        207, // creado, pero con un problema parcial
+      )
     }
 
     return jsonResponse({ id: creado.user.id, email: creado.user.email, rol })

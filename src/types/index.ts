@@ -1,53 +1,14 @@
-export type UserRole = 'administrador' | 'vendedor' | 'bodega'
+export type UserRole = 'administrador' | 'operario'
 
-export type UbicacionStock = 'bodega' | 'showroom'
-
-export type CanalVenta = 'online' | 'showroom'
-
-/* Fila del listado de inventario: una variante con su producto y su stock
-   ya pivoteado por ubicación (en la BD el stock vive en filas separadas
-   de `inventario`, una por ubicación). */
-export interface ProductoVariante {
-  id: string
-  productoId: string
-  modelo: string
-  descripcion: string | null
-  color: string
-  material: string
-  sku: string
-  precio: number
-  stockBodega: number
-  stockShowroom: number
-}
-
-export interface VentaItem {
-  varianteId: string
-  sku: string
-  modelo: string
-  color: string
-  material: string
-  cantidad: number
-  precioUnitario: number
-}
-
-/* Una venta ya armada para mostrar. El `total` no existe como columna:
-   se calcula sumando las líneas de `venta_items`. */
-export interface Venta {
-  id: string
-  fecha: string
-  canal: CanalVenta
-  vendedorId: string
-  vendedorNombre: string
-  items: VentaItem[]
-  unidades: number
-  total: number
-}
+export type Estacion = 'corte' | 'costura' | 'produccion'
 
 export interface Usuario {
   id: string
   nombre: string
   email: string
   rol: UserRole
+  /* Solo los operarios tienen estación. */
+  estacion: Estacion | null
   creadoEn: string
 }
 

@@ -30,17 +30,17 @@ function Pantalla({ children }: { children: ReactNode }) {
   )
 }
 
-/* En el APK de bodega, quien no es bodega ve esto en vez de la app. Siempre trae el botón para cerrar sesión. */
-function SoloBodega({ verificando }: { verificando: boolean }) {
+/* En el APK del taller, quien no es operario ve esto en vez de la app. Siempre trae el botón para cerrar sesión. */
+function SoloOperarios({ verificando }: { verificando: boolean }) {
   const { cerrarSesion } = useAuth()
   return (
     <Pantalla>
       <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-        <h2 data-solo-bodega={verificando ? undefined : ''} style={{ font: 'var(--type-h3)' }}>
-          {verificando ? 'Verificando tu cuenta...' : 'Esta app es solo para bodega'}
+        <h2 data-solo-operarios={verificando ? undefined : ''} style={{ font: 'var(--type-h3)' }}>
+          {verificando ? 'Verificando tu cuenta...' : 'Esta app es solo para operarios'}
         </h2>
         <p style={{ font: 'var(--type-body)', color: 'var(--text-muted)', maxWidth: '44ch' }}>
-          {verificando ? 'Si esto no avanza, cierra sesión e inténtalo de nuevo.' : 'Esta app es solo para bodega. Usa la versión web.'}
+          {verificando ? 'Si esto no avanza, cierra sesión e inténtalo de nuevo.' : 'Esta app es solo para operarios. Usa la versión web.'}
         </p>
         <button
           onClick={() => void cerrarSesion()}
@@ -71,11 +71,11 @@ export function ProtectedRoute({ children, roles }: ProtectedRouteProps) {
     return <Navigate to="/login" replace />
   }
 
-  /* APK de bodega: solo entra el rol bodega, y solo a las pantallas de producción. Dashboard, Usuarios, Probador y
-     cualquier otra ruta redirigen al inicio ("/"), que lleva a Pedidos. En la web normal esto no corre. */
+  /* APK del taller: solo entra el operario, y solo a su estación. Cualquier otra ruta
+     redirige al inicio ("/"), que lleva a ella. En la web normal esto no corre. */
   if (esApp()) {
-    if (rol === null) return <SoloBodega verificando />
-    if (rol !== 'bodega') return <SoloBodega verificando={false} />
+    if (rol === null) return <SoloOperarios verificando />
+    if (rol !== 'operario') return <SoloOperarios verificando={false} />
     if (pathname !== '/' && !rutaPermitidaEnApp(pathname)) return <Navigate to="/" replace />
   }
 

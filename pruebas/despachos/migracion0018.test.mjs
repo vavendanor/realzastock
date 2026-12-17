@@ -18,7 +18,7 @@ await db.exec(`create role anon nologin; create role authenticated nologin; crea
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;`)
 const DIR = `${RAIZ}supabase/migrations`
-const archivos = readdirSync(DIR).filter((f) => f.endsWith('.sql') && !f.startsWith('0011')).sort()
+const archivos = readdirSync(DIR).filter((f) => f.endsWith('.sql') && !f.startsWith('0011') && f < '0020').sort()
 for (const f of archivos) {
   let sql = readFileSync(`${DIR}/${f}`, 'utf8')
   if (f.startsWith('0014')) sql = sql.split('-- PARTE 2: programación cada 5 minutos')[0]

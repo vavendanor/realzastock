@@ -1,18 +1,15 @@
-import { ArrowLeft, ArrowRight, ClipboardList, FileDown, MapPin, Phone, TriangleAlert, User } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ClipboardList, MapPin, Phone, TriangleAlert, User } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CasillaEtapa } from '../components/CasillaEtapa'
-import { ComprobanteDespacho } from '../components/ComprobanteDespacho'
 import { Shell } from '../components/layout/Shell'
 import { Breadcrumb } from '../components/ui/Breadcrumb'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { EstadoOrdenBadge } from '../components/ui/EstadoOrdenBadge'
 import { useCambiosPendientes } from '../hooks/useCambiosPendientes'
-import { useComprobante } from '../hooks/useComprobante'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
 import { faltaColorTela, mencionaPatas, preparadoPorShopify, shopifyDesmarco } from '../lib/avisosOrden'
-import { mueblesDeDespacho, salenADespacho } from '../lib/despachos'
 import { formatearFechaHora, formatearTelefono, normalizarTelefono, telefonoValido } from '../lib/format'
 import {
   avanzarEstadoOrden,
@@ -28,7 +25,7 @@ import {
 
 const mensajeError = (err: unknown, porDefecto: string) => (err instanceof Error ? err.message : porDefecto)
 
-/* Detalle de una orden de fabricación. Solo administrador y bodega llegan
+/* Detalle de una orden de fabricación. Solo el administrador llega
    hasta aquí (ruta protegida y política de la base de datos): por eso es
    el único lugar donde se piden los datos personales del cliente. */
 export function OrdenDetalle() {
@@ -40,7 +37,6 @@ export function OrdenDetalle() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [guardando, setGuardando] = useState(false)
-  const { emitidoEn, imprimir } = useComprobante()
 
   /* `silenciosa`: vuelve a pedir la orden sin mostrar "Cargando...", para no hacer
      parpadear la pantalla después de guardar cambios. */
@@ -111,13 +107,6 @@ export function OrdenDetalle() {
   const patasEnNota = mencionaPatas(orden)
   const desmarcadoEnShopify = shopifyDesmarco(orden)
 
-  /* El comprobante es por pedido: lista los muebles del pedido que salen a
-     despacho (en despacho o entregados). Se ofrece cuando esta orden ya salió. */
-  const mueblesDelDespacho = mueblesDeDespacho(orden, hermanas)
-  const puedeVerComprobante = salenADespacho(orden)
-
-  const descargarComprobante = () => imprimir(orden.pedidoNumero)
-
   const telefonoLegible = (valor: string) => {
     const digitos = normalizarTelefono(valor)
     return telefonoValido(digitos) ? formatearTelefono(digitos) : valor
@@ -147,13 +136,6 @@ export function OrdenDetalle() {
     <Card
       title="Avance de fabricación"
       subtitle={`Pedido del ${formatearFechaPedido(orden.fechaPedido)}`}
-      actions={
-        puedeVerComprobante ? (
-          <Button size="sm" variant="secondary" iconLeft={<FileDown size={15} />} onClick={descargarComprobante}>
-            Descargar comprobante
-          </Button>
-        ) : undefined
-      }
     >
       <div
         style={{
@@ -199,7 +181,7 @@ export function OrdenDetalle() {
 
       {!cancelada && orden.estado === 'por_fabricar' && (
         <p style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
-          Marca LISTO cuando el mueble esté terminado: pasará a "Fabricado" y podrá despacharse.
+          Marca LISTO cuando el mueble esté terminado: pasará a "Fabricado".
         </p>
       )}
 
@@ -294,7 +276,7 @@ export function OrdenDetalle() {
   )
 
   const datosCliente = (
-    <Card title="Cliente y entrega" subtitle="Datos personales: solo administración y bodega">
+    <Card title="Cliente y entrega" subtitle="Datos personales: solo administración">
       {cliente ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <div style={{ display: 'flex', gap: 'var(--space-3)', font: 'var(--type-body)', color: 'var(--text-body)' }}>
@@ -423,8 +405,6 @@ export function OrdenDetalle() {
           {delPedido}
         </div>
       )}
-
-      {puedeVerComprobante && <ComprobanteDespacho orden={orden} muebles={mueblesDelDespacho} cliente={cliente} emitidoEn={emitidoEn} />}
     </Shell>
   )
 }

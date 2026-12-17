@@ -1,25 +1,22 @@
 # Realza Hogar - Sistema de Gestión
 
-PWA para la gestión de inventario, ventas y pedidos de **Realza Hogar**, tienda de sofás con venta online (Shopify) y showroom físico en Santiago Centro, Chile.
+Aplicación web y app Android para controlar la producción de **Realza Hogar**, tienda de sofás con venta online (Shopify) y showroom en Santiago Centro, Chile.
 
-Una misma base de código sirve dos experiencias:
-
-- **Web completa**: panel de administración (inventario, ventas, pedidos, usuarios, reportes) para el dueño/administrador.
-- **App (PWA acotada)**: vista reducida para el uso diario de vendedores y personal de bodega/despacho (consulta de stock, registro de ventas, estado de pedidos), instalable desde el navegador.
+- **Administrador**: Dashboard, Vista general de los pedidos de Shopify y usuarios.
+- **Operario**: su estación del taller (Corte, Costura o Producción), desde el navegador o la app Android.
 
 ## Stack
 
 - **Frontend**: React + Vite + TypeScript
 - **PWA**: vite-plugin-pwa (instalable, service worker)
 - **Estilos**: Tailwind CSS
-- **Backend**: Supabase (PostgreSQL, Auth, Storage, Edge Functions) — _pendiente de conectar_
+- **Backend**: Supabase (PostgreSQL, Auth, Storage, Edge Functions)
 - **Deploy**: Vercel
 
 ## Roles de usuario
 
-- Dueño / administrador
-- Vendedor
-- Bodega / despacho
+- Administrador
+- Operario (con una estación asignada)
 
 ## Estructura del proyecto
 
@@ -54,4 +51,4 @@ npm run lint      # linting con oxlint
 
 ## Estado actual
 
-Proyecto inicializado con Vite + React + TypeScript, Tailwind CSS y configuración PWA básica (manifest e iconos placeholder). La conexión a Supabase (base de datos, autenticación y roles) se implementa en una etapa posterior.
+Versión por estaciones en desarrollo. La migración `0020_estaciones_roles.sql` y la función `crear-usuario` se aplican junto con la publicación de la web, no antes.

@@ -38,7 +38,7 @@ export function Inicio() {
           <>
             <h2 data-sin-acceso style={{ font: 'var(--type-h3)' }}>Tu cuenta no tiene acceso</h2>
             <p style={{ font: 'var(--type-body)', color: 'var(--text-muted)', maxWidth: '44ch' }}>
-              Esta aplicación es solo para el equipo de administración y bodega. Si crees que es un error, pídele a un
+              Esta aplicación es solo para el equipo de administración y operarios. Si crees que es un error, pídele a un
               administrador que revise tu cuenta.
             </p>
           </>

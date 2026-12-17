@@ -1,42 +1,36 @@
-import type { Usuario, UserRole } from '../types'
+import type { Estacion, Usuario, UserRole } from '../types'
+import { ESTACION_LABEL, ESTACIONES } from './estaciones'
 import { ROLES_ACTIVOS } from './modulos'
 import { supabase } from './supabaseClient'
 
 export const ROL_LABEL: Record<UserRole, string> = {
   administrador: 'Administrador',
-  vendedor: 'Vendedor',
-  bodega: 'Bodega',
+  operario: 'Operario',
 }
 
-/* Los roles que se ofrecen en los selectores. 'vendedor' sigue existiendo en la base de datos y en el tipo, pero
-   está oculto (ver lib/modulos.ts). */
-export const ROLES: UserRole[] = ROLES_ACTIVOS
+export const opcionesDeRol = () => ROLES_ACTIVOS.map((r) => ({ value: r, label: ROL_LABEL[r] }))
 
-/* Opciones del selector de rol de un usuario. Si el usuario ya tiene un rol oculto (un vendedor de antes) se
-   muestra tal cual, para no dejar el selector en blanco, pero no se ofrece a nadie más. */
-export function opcionesDeRol(actual?: UserRole): { value: UserRole; label: string }[] {
-  const opciones = ROLES.map((r) => ({ value: r, label: ROL_LABEL[r] }))
-  return actual && !ROLES.includes(actual) ? [{ value: actual, label: `${ROL_LABEL[actual]} (sin acceso)` }, ...opciones] : opciones
-}
+export const opcionesDeEstacion = () => ESTACIONES.map((e) => ({ value: e, label: ESTACION_LABEL[e] }))
 
 interface UsuarioRaw {
   id: string
   nombre: string
   email: string
   rol: UserRole
+  estacion: Estacion | null
   creado_en: string
 }
 
 function aplanar(raw: UsuarioRaw): Usuario {
-  return { id: raw.id, nombre: raw.nombre, email: raw.email, rol: raw.rol, creadoEn: raw.creado_en }
+  return { id: raw.id, nombre: raw.nombre, email: raw.email, rol: raw.rol, estacion: raw.estacion, creadoEn: raw.creado_en }
 }
 
 /* RLS (política `usuarios_select`, migración 0002) es lo que realmente
    protege esto: solo un administrador puede leer filas que no sean la
-   propia. Un vendedor o bodega que llame a esta misma función solo se
+   propia. Un operario que llame a esta misma función solo se
    vería a sí mismo. */
 export async function listarUsuarios(): Promise<Usuario[]> {
-  const { data, error } = await supabase.from('usuarios').select('id, nombre, email, rol, creado_en').order('creado_en')
+  const { data, error } = await supabase.from('usuarios').select('id, nombre, email, rol, estacion, creado_en').order('creado_en')
 
   if (error) throw new Error(error.message)
   return (data as UsuarioRaw[]).map(aplanar)
@@ -46,8 +40,8 @@ export async function listarUsuarios(): Promise<Usuario[]> {
    administrador llamara a esto igual, Postgres lo rechazaría solo. Esta
    función no valida el rol de quien llama porque no hace falta duplicar
    una regla que la base de datos ya impone. */
-export async function actualizarRolUsuario(id: string, rol: UserRole): Promise<void> {
-  const { error } = await supabase.from('usuarios').update({ rol }).eq('id', id)
+export async function actualizarUsuario(id: string, cambios: { rol?: UserRole; estacion?: Estacion | null }): Promise<void> {
+  const { error } = await supabase.from('usuarios').update(cambios).eq('id', id)
   if (error) throw new Error(error.message)
 }
 
@@ -56,6 +50,7 @@ export interface DatosNuevoUsuario {
   email: string
   password: string
   rol: UserRole
+  estacion: Estacion | null
 }
 
 /* Llama a la Edge Function `crear-usuario` (supabase/functions/crear-usuario)

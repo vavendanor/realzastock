@@ -1,4 +1,4 @@
-import { ClipboardList, Factory, FilterX, SlidersHorizontal } from 'lucide-react'
+import { Factory, FilterX, SlidersHorizontal } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useCambiosPendientes } from '../hooks/useCambiosPendientes'
@@ -36,27 +36,11 @@ import { Input } from './ui/Input'
 import { Paginador } from './ui/Paginador'
 import { Select } from './ui/Select'
 
-/* Para usar la tabla como selector de pedidos (crear una hoja de fabricación). Se elige por
-   PEDIDO: marcar cualquier fila de un pedido lo elige completo. Quien la usa guarda lo elegido
-   (la selección no depende de los filtros: se mantiene aunque cambien). */
-export interface SeleccionDePedidos {
-  /* Números de pedido elegidos. */
-  elegidos: ReadonlySet<string>
-  alternar: (pedido: string) => void
-  /* Elige o quita varios pedidos de una vez (la casilla del encabezado). */
-  fijar: (pedidos: readonly string[], elegir: boolean) => void
-}
-
 interface Props {
   /* Cada vez que cambia, la pestaña vuelve a pedir sus datos. */
   recargaToken: number
-  /* Si se indica, la tabla es para ELEGIR pedidos: muestra casillas de selección, parte filtrada en
-     "por fabricar" y no ofrece el botón de crear hoja. */
-  seleccion?: SeleccionDePedidos
 }
 
-/* Los filtros con los que parte (y a los que vuelve "Limpiar filtros") la tabla. */
-const filtrosBase = (eligiendo: boolean): FiltrosOrdenes => (eligiendo ? { ...FILTROS_ORDENES_VACIOS, estado: 'por_fabricar' } : FILTROS_ORDENES_VACIOS)
 
 type Atajo = { id: string; etiqueta: string; rango: () => [string, string] }
 
@@ -118,12 +102,11 @@ const chip = (texto: string, tono: 'aviso' | 'neutro') => (
   </span>
 )
 
-export function ProduccionLista({ recargaToken, seleccion }: Props) {
+export function ProduccionLista({ recargaToken }: Props) {
   const navigate = useNavigate()
   const esEscritorio = useEsEscritorio()
-  const eligiendo = seleccion !== undefined
 
-  const [filtros, setFiltros] = useState<FiltrosOrdenes>(() => filtrosBase(eligiendo))
+  const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_ORDENES_VACIOS)
   const [ordenes, setOrdenes] = useState<OrdenFabricacion[]>([])
   const [limitado, setLimitado] = useState(false)
   const [cargando, setCargando] = useState(true)
@@ -145,10 +128,10 @@ export function ProduccionLista({ recargaToken, seleccion }: Props) {
     setFiltros((f) => ({ ...f, ...parcial }))
   }
   /* Al elegir pedidos, "por fabricar" es el punto de partida y no cuenta como filtro puesto. */
-  const nFiltros = filtrosActivos(filtros) - (eligiendo && filtros.estado === 'por_fabricar' ? 1 : 0)
+  const nFiltros = filtrosActivos(filtros)
   const limpiarFiltros = () => {
     setPagina(1)
-    setFiltros({ ...filtrosBase(eligiendo), incluirAdicionales: filtros.incluirAdicionales })
+    setFiltros({ ...FILTROS_ORDENES_VACIOS, incluirAdicionales: filtros.incluirAdicionales })
   }
 
   const cargarLista = useCallback(async () => {
@@ -220,40 +203,14 @@ export function ProduccionLista({ recargaToken, seleccion }: Props) {
     [suscribirRecarga, cargarLista, cargarResumen],
   )
 
-  /* Al elegir pedidos, tocar una fila la elige o la quita (no se sale de la pantalla y se perdería lo elegido). */
-  const abrir = (o: OrdenFabricacion) => (seleccion ? seleccion.alternar(o.pedidoNumero) : navigate(`/pedidos/${o.id}`))
+  const abrir = (o: OrdenFabricacion) => navigate(`/pedidos/${o.id}`)
 
-  /* ---------------- Selección de pedidos (solo al elegir para una hoja) ---------------- */
-  /* El paginador corta lo que ya pasó los filtros. Los cambios pendientes y lo elegido no dependen de la página. */
+  /* El paginador corta lo que ya pasó los filtros. Los cambios pendientes no dependen de la página. */
   const pag = paginar(ordenes, pagina, porPagina)
   const visibles = pag.items
   const paginador = (
     <Paginador pagina={pag} porPagina={porPagina} unidad={pag.total === 1 ? 'orden' : 'órdenes'} alCambiarPagina={setPagina} alCambiarPorPagina={(n) => { setPorPagina(n); setPagina(1) }} />
   )
-  /* "Elegir todos" vale para los pedidos de la página que se está viendo. */
-  const pedidosVisibles = [...new Set(visibles.map((o) => o.pedidoNumero))]
-  const nVisiblesElegidos = seleccion ? pedidosVisibles.filter((p) => seleccion.elegidos.has(p)).length : 0
-  const todosVisibles = pedidosVisibles.length > 0 && nVisiblesElegidos === pedidosVisibles.length
-  const algunosVisibles = nVisiblesElegidos > 0 && !todosVisibles
-  const alternarTodos = () => seleccion?.fijar(pedidosVisibles, !todosVisibles)
-  const quitarTodos = () => seleccion?.fijar([...seleccion.elegidos], false)
-
-  /* Se elige por pedido: la casilla de cualquier fila lo elige completo (todas sus filas quedan marcadas). */
-  const casillaSeleccion = (o: OrdenFabricacion, grande: boolean) => (
-    <label
-      onClick={(e) => e.stopPropagation()}
-      style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', minWidth: grande ? 44 : 28, minHeight: grande ? 44 : 28, cursor: 'pointer' }}
-    >
-      <input
-        type="checkbox"
-        checked={seleccion?.elegidos.has(o.pedidoNumero) ?? false}
-        aria-label={`Elegir el pedido ${o.pedidoNumero} para la hoja de fabricación`}
-        onChange={() => seleccion?.alternar(o.pedidoNumero)}
-        style={{ width: 18, height: 18, accentColor: 'var(--action-accent)', cursor: 'pointer', margin: 0 }}
-      />
-    </label>
-  )
-
   const casilla = (o: OrdenFabricacion, etapa: Etapa, etiqueta: string, grande: boolean) => (
     <CasillaEtapa
       key={etapa}
@@ -401,25 +358,8 @@ export function ProduccionLista({ recargaToken, seleccion }: Props) {
     </>
   )
 
-  /* Crear una hoja de fabricación: lleva a la pantalla donde se eligen los pedidos. En la propia
-     pantalla de elegir no se ofrece. */
-  const botonCrearHoja = eligiendo ? null : (
-    <Button
-      size={esEscritorio ? 'sm' : 'md'}
-      variant="secondary"
-      fullWidth={!esEscritorio}
-      iconLeft={<ClipboardList size={15} />}
-      onClick={() => navigate('/hojas/nueva')}
-    >
-      Crear hoja de fabricación
-    </Button>
-  )
-
   const tarjetaFiltros = esEscritorio ? (
-    <Card
-      title="Filtros"
-      actions={botonCrearHoja}
-    >
+    <Card title="Filtros">
       {camposFiltro}
     </Card>
   ) : (
@@ -434,32 +374,12 @@ export function ProduccionLista({ recargaToken, seleccion }: Props) {
         {nFiltros ? `Filtros (${nFiltros} activos)` : 'Filtros'}
       </Button>
       {filtrosAbiertos && <div style={{ marginTop: 'var(--space-4)' }}>{camposFiltro}</div>}
-      {botonCrearHoja && <div style={{ marginTop: 'var(--space-3)' }}>{botonCrearHoja}</div>}
     </Card>
   )
 
   /* ---------------- Tabla (escritorio) ---------------- */
-  const columnaSeleccion: Column<OrdenFabricacion> = {
-    key: 'seleccion',
-    align: 'center',
-    header: (
-      <input
-        type="checkbox"
-        checked={todosVisibles}
-        ref={(el) => {
-          if (el) el.indeterminate = algunosVisibles
-        }}
-        aria-label="Elegir todos los pedidos de esta página para la hoja de fabricación"
-        onChange={alternarTodos}
-        disabled={ordenes.length === 0}
-        style={{ width: 18, height: 18, accentColor: 'var(--action-accent)', cursor: 'pointer', margin: 0, verticalAlign: 'middle' }}
-      />
-    ),
-    render: (o) => casillaSeleccion(o, false),
-  }
 
   const columnas: Column<OrdenFabricacion>[] = [
-    ...(eligiendo ? [columnaSeleccion] : []),
     {
       key: 'numero',
       header: 'N° y estado',
@@ -619,13 +539,6 @@ export function ProduccionLista({ recargaToken, seleccion }: Props) {
           padding="0"
           title="Órdenes de fabricación"
           subtitle={subtituloListado}
-          actions={
-            seleccion && seleccion.elegidos.size > 0 ? (
-              <Button size="sm" variant="ghost" onClick={quitarTodos}>
-                Quitar selección ({seleccion.elegidos.size})
-              </Button>
-            ) : null
-          }
         >
           {!cargando && ordenes.length === 0 ? (
             sinResultados
@@ -644,21 +557,10 @@ export function ProduccionLista({ recargaToken, seleccion }: Props) {
             </Card>
           )}
           {!cargando && ordenes.length === 0 && <Card>{sinResultados}</Card>}
-          {seleccion && ordenes.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', padding: '0 var(--space-2)' }}>
-              <Checkbox label="Elegir todos los de esta página" checked={todosVisibles} onChange={alternarTodos} />
-              {seleccion.elegidos.size > 0 && (
-                <Button size="sm" variant="ghost" onClick={quitarTodos}>
-                  Quitar ({seleccion.elegidos.size})
-                </Button>
-              )}
-            </div>
-          )}
           {visibles.map((o) => (
             <Card key={o.id} padding="var(--space-4)">
               <div onClick={() => abrir(o)} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-3)' }}>
-                  {eligiendo && casillaSeleccion(o, true)}
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
                       <span className="rh-num" style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>

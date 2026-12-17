@@ -1,4 +1,4 @@
-import { Banknote, Clock, Factory, Layers, TriangleAlert } from 'lucide-react'
+import { Clock, Factory } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ExportarPedidos } from '../components/ExportarPedidos'
@@ -10,23 +10,17 @@ import { KpiCard } from '../components/ui/KpiCard'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
 import { listarPiezasAtrasadas, type PiezaAtrasada } from '../lib/atrasados'
 import { hoyEnChile } from '../lib/diasHabiles'
-import { clp, hoy } from '../lib/format'
-import { MODULOS_COMERCIALES_ACTIVOS } from '../lib/modulos'
 import { contarOrdenesPorEstado, formatearFechaPedido, listarUltimasOrdenes, type ConteoEstados } from '../lib/ordenes'
-import { formatearMetros, listarTelas, telasEnAlerta, type Tela } from '../lib/telas'
-import { listarVentas } from '../lib/ventas'
 import type { OrdenFabricacion } from '../types'
 
 /* Pantalla de inicio del administrador. Es solo lectura: las cifras y
    listas de acá son un resumen para decidir qué revisar, no un punto de
-   edición — para eso están Inventario y Pedidos, un clic más allá. */
+   edición — para eso están la Vista general, un clic más allá. */
 export function Dashboard() {
   const navigate = useNavigate()
   const esEscritorio = useEsEscritorio()
 
-  const [telas, setTelas] = useState<Tela[]>([])
   const [atrasadas, setAtrasadas] = useState<{ piezas: PiezaAtrasada[]; sinCalendario: boolean }>({ piezas: [], sinCalendario: false })
-  const [ventasHoy, setVentasHoy] = useState<{ total: number; cantidad: number }>({ total: 0, cantidad: 0 })
   const [conteoOrdenes, setConteoOrdenes] = useState<ConteoEstados | null>(null)
   const [ultimasOrdenes, setUltimasOrdenes] = useState<OrdenFabricacion[]>([])
   const [cargando, setCargando] = useState(true)
@@ -37,20 +31,12 @@ export function Dashboard() {
       setCargando(true)
       setError(null)
       try {
-        const fechaHoy = hoy()
-        const [datosTelas, datosAtrasadas, datosVentasHoy, datosConteo, datosUltimas] = await Promise.all([
-          listarTelas(),
+        const [datosAtrasadas, datosConteo, datosUltimas] = await Promise.all([
           listarPiezasAtrasadas(hoyEnChile()),
-          MODULOS_COMERCIALES_ACTIVOS ? listarVentas({ desde: fechaHoy, hasta: fechaHoy }) : Promise.resolve([]),
           contarOrdenesPorEstado(false),
           listarUltimasOrdenes(5),
         ])
-        setTelas(datosTelas)
         setAtrasadas(datosAtrasadas)
-        setVentasHoy({
-          cantidad: datosVentasHoy.length,
-          total: datosVentasHoy.reduce((suma, venta) => suma + venta.total, 0),
-        })
         setConteoOrdenes(datosConteo)
         setUltimasOrdenes(datosUltimas)
       } catch (err) {
@@ -62,10 +48,8 @@ export function Dashboard() {
     void cargar()
   }, [])
 
-  const telasBajas = telasEnAlerta(telas)
   const porFabricar = conteoOrdenes?.por_fabricar ?? 0
-  const listosParaDespachar = conteoOrdenes?.fabricado ?? 0
-  const columnasKpi = 3 + (MODULOS_COMERCIALES_ACTIVOS ? 1 : 0)
+  const fabricados = conteoOrdenes?.fabricado ?? 0
 
   const alertaAtrasados = (
     <Card
@@ -111,40 +95,6 @@ export function Dashboard() {
             </div>
           ))}
         </div>
-      </div>
-    </Card>
-  )
-
-  const alertaTelas = (
-    <Card
-      title="Alertas de stock de telas"
-      subtitle="Telas en o bajo su mínimo"
-      actions={
-        <Button size="sm" variant="secondary" onClick={() => navigate('/inventario')}>
-          Ver inventario
-        </Button>
-      }
-    >
-      <div data-alerta-telas style={{ display: 'flex', flexDirection: 'column' }}>
-        {!cargando && telasBajas.length === 0 && (
-          <span data-sin-telas-bajas style={{ font: 'var(--type-body)', color: 'var(--text-muted)' }}>
-            Ninguna tela está en su mínimo: el stock está sobre lo necesario.
-          </span>
-        )}
-        {telasBajas.map((tela, i) => (
-          <div
-            key={tela.id}
-            data-tela-baja={tela.nombre}
-            style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-3) 0', borderTop: i ? '1px solid var(--border-hairline)' : 'none' }}
-          >
-            <TriangleAlert size={16} color="var(--state-danger)" />
-            <div style={{ flex: 1, minWidth: 0, font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>{tela.nombre}</div>
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ font: 'var(--type-numeric)', color: 'var(--state-danger)' }}>{formatearMetros(tela.metros)}</div>
-              <div style={{ font: 'var(--type-caption)', color: 'var(--text-faint)' }}>mínimo {formatearMetros(tela.stockMinimo)}</div>
-            </div>
-          </div>
-        ))}
       </div>
     </Card>
   )
@@ -210,7 +160,7 @@ export function Dashboard() {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: esEscritorio ? `repeat(${columnasKpi},1fr)` : '1fr',
+          gridTemplateColumns: esEscritorio ? 'repeat(2,1fr)' : '1fr',
           gap: esEscritorio ? 'var(--space-5)' : 'var(--space-3)',
         }}
       >
@@ -223,29 +173,11 @@ export function Dashboard() {
           onClick={() => navigate('/pedidos')}
         />
         <KpiCard
-          label="Telas con stock bajo"
-          value={cargando ? '—' : telasBajas.length}
-          tone={telasBajas.length > 0 ? 'danger' : 'success'}
-          icon={<Layers size={16} />}
-          footnote={cargando ? undefined : `de ${telas.length} ${telas.length === 1 ? 'tela' : 'telas'}`}
-          onClick={() => navigate('/inventario')}
-        />
-        {MODULOS_COMERCIALES_ACTIVOS && (
-          <KpiCard
-            label="Ventas del día"
-            value={cargando ? '—' : clp(ventasHoy.total)}
-            tone="success"
-            icon={<Banknote size={16} />}
-            delta={cargando ? undefined : `${ventasHoy.cantidad} ${ventasHoy.cantidad === 1 ? 'venta' : 'ventas'}`}
-            onClick={() => navigate('/ventas')}
-          />
-        )}
-        <KpiCard
           label="Muebles por fabricar"
           value={cargando ? '—' : porFabricar}
           tone="warning"
           icon={<Factory size={16} />}
-          footnote={cargando ? undefined : `${listosParaDespachar} listos para despachar`}
+          footnote={cargando ? undefined : `${fabricados} fabricados`}
           onClick={() => navigate('/pedidos')}
         />
       </div>
@@ -260,7 +192,6 @@ export function Dashboard() {
       >
         {alertaAtrasados}
         <div style={{ display: 'flex', flexDirection: 'column', gap: esEscritorio ? 'var(--space-5)' : 'var(--space-4)' }}>
-          {alertaTelas}
           {ultimos}
         </div>
       </div>

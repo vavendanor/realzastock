@@ -8,8 +8,8 @@ import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
-import { crearUsuario, opcionesDeRol } from '../lib/usuarios'
-import type { UserRole } from '../types'
+import { crearUsuario, opcionesDeEstacion, opcionesDeRol } from '../lib/usuarios'
+import type { Estacion, UserRole } from '../types'
 
 export function UsuarioNuevo() {
   const navigate = useNavigate()
@@ -18,7 +18,8 @@ export function UsuarioNuevo() {
   const [nombre, setNombre] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [rol, setRol] = useState<UserRole>('bodega')
+  const [rol, setRol] = useState<UserRole>('operario')
+  const [estacion, setEstacion] = useState<Estacion>('corte')
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -29,7 +30,7 @@ export function UsuarioNuevo() {
     setError(null)
     setGuardando(true)
     try {
-      await crearUsuario({ nombre, email, password, rol })
+      await crearUsuario({ nombre, email, password, rol, estacion: rol === 'operario' ? estacion : null })
       navigate('/usuarios')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo crear el usuario')
@@ -94,6 +95,15 @@ export function UsuarioNuevo() {
               onChange={(e) => setRol(e.target.value as UserRole)}
               options={opcionesDeRol()}
             />
+            {rol === 'operario' && (
+              <Select
+                label="Estación"
+                size={esEscritorio ? 'md' : 'touch'}
+                value={estacion}
+                onChange={(e) => setEstacion(e.target.value as Estacion)}
+                options={opcionesDeEstacion()}
+              />
+            )}
           </div>
 
           <Button

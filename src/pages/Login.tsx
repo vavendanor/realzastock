@@ -71,9 +71,9 @@ export function Login() {
         >
           <div>
             <div className="rh-eyebrow">PANEL INTERNO</div>
-            <h1 style={{ marginTop: 'var(--space-2)' }}>Control de producción y despachos</h1>
+            <h1 style={{ marginTop: 'var(--space-2)' }}>Control de producción</h1>
             <p style={{ font: 'var(--type-body)', color: 'var(--text-muted)', marginTop: 'var(--space-3)', maxWidth: '44ch' }}>
-              Ingresa con tu cuenta de Realza Hogar. El acceso depende de tu rol: administración o bodega.
+              Ingresa con tu cuenta de Realza Hogar. El acceso depende de tu rol: administración u operario.
             </p>
           </div>
 
@@ -137,7 +137,7 @@ export function Login() {
             <div style={{ font: 'var(--type-h1)', color: '#fff', marginTop: 'var(--space-3)', letterSpacing: 'var(--ls-display)' }}>
               Realza tu hogar,
               <br />
-              ordena tu bodega
+              ordena tu taller
             </div>
             <p style={{ font: 'var(--type-body)', color: 'rgba(255,255,255,.7)', marginTop: 'var(--space-4)', maxWidth: '34ch' }}>
               Roberto Espinoza 1329, Santiago · Lunes a viernes de 9 a 18 hrs.

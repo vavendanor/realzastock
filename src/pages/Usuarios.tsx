@@ -9,8 +9,8 @@ import { IconButton } from '../components/ui/IconButton'
 import { Select } from '../components/ui/Select'
 import { useAuth } from '../hooks/useAuth'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
-import { actualizarRolUsuario, listarUsuarios, opcionesDeRol } from '../lib/usuarios'
-import type { Usuario, UserRole } from '../types'
+import { actualizarUsuario, listarUsuarios, opcionesDeEstacion, opcionesDeRol } from '../lib/usuarios'
+import type { Estacion, Usuario, UserRole } from '../types'
 
 function formatearFecha(iso: string) {
   return new Date(iso).toLocaleDateString('es-CL')
@@ -44,19 +44,20 @@ export function Usuarios() {
     void cargar()
   }, [cargar])
 
-  const cambiarRol = async (usuario: Usuario, rol: UserRole) => {
+  const cambiar = async (usuario: Usuario, cambios: { rol?: UserRole; estacion?: Estacion | null }) => {
     setError(null)
     /* Optimista: se refleja al toque y, si el servidor lo rechaza, se
        revierte solo esa fila en vez de recargar todo. */
-    const anterior = usuario.rol
-    setUsuarios((previos) => previos.map((u) => (u.id === usuario.id ? { ...u, rol } : u)))
+    const nuevo = { ...usuario, ...cambios }
+    if (nuevo.rol !== 'operario') nuevo.estacion = null
+    setUsuarios((previos) => previos.map((u) => (u.id === usuario.id ? nuevo : u)))
     setGuardandoId(usuario.id)
 
     try {
-      await actualizarRolUsuario(usuario.id, rol)
+      await actualizarUsuario(usuario.id, cambios)
     } catch (err) {
-      setUsuarios((previos) => previos.map((u) => (u.id === usuario.id ? { ...u, rol: anterior } : u)))
-      setError(err instanceof Error ? err.message : 'No se pudo cambiar el rol')
+      setUsuarios((previos) => previos.map((u) => (u.id === usuario.id ? usuario : u)))
+      setError(err instanceof Error ? err.message : 'No se pudo guardar el cambio')
     } finally {
       setGuardandoId(null)
     }
@@ -69,13 +70,25 @@ export function Usuarios() {
         size="sm"
         value={usuario.rol}
         disabled={esUnoMismo || guardandoId === usuario.id}
-        onChange={(e) => void cambiarRol(usuario, e.target.value as UserRole)}
-        options={opcionesDeRol(usuario.rol)}
+        onChange={(e) => void cambiar(usuario, { rol: e.target.value as UserRole })}
+        options={opcionesDeRol()}
         hint={esUnoMismo ? 'No puedes cambiar tu propio rol' : undefined}
         wrapperStyle={{ width: esEscritorio ? 180 : '100%' }}
       />
     )
   }
+
+  const SelectorEstacion = ({ usuario }: { usuario: Usuario }) =>
+    usuario.rol === 'operario' ? (
+      <Select
+        size="sm"
+        value={usuario.estacion ?? ''}
+        disabled={guardandoId === usuario.id}
+        onChange={(e) => void cambiar(usuario, { estacion: e.target.value as Estacion })}
+        options={[...(usuario.estacion ? [] : [{ value: '', label: 'Sin estación' }]), ...opcionesDeEstacion()]}
+        wrapperStyle={{ width: esEscritorio ? 160 : '100%' }}
+      />
+    ) : null
 
   const columnas: Column<Usuario>[] = [
     {
@@ -85,6 +98,7 @@ export function Usuarios() {
     },
     { key: 'email', header: 'Email', render: (r) => <span style={{ color: 'var(--text-muted)' }}>{r.email}</span> },
     { key: 'rol', header: 'Rol', render: (r) => <SelectorRol usuario={r} /> },
+    { key: 'estacion', header: 'Estación', render: (r) => <SelectorEstacion usuario={r} /> },
     {
       key: 'creado',
       header: 'Creado',
@@ -140,6 +154,7 @@ export function Usuarios() {
                   </div>
                 </div>
                 <SelectorRol usuario={usuario} />
+                <SelectorEstacion usuario={usuario} />
               </div>
             </Card>
           ))}

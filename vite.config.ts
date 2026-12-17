@@ -55,21 +55,6 @@ export default defineConfig(({ mode }) => ({
               cacheableResponse: { statuses: [200] },
             },
           },
-          {
-            /* Fotos y siluetas del Probador de colores (~0,8 MB). No van en el
-               precache general porque solo las usan administración y bodega:
-               se descargan al abrir el probador y quedan guardadas para usarlo
-               sin conexión. Si se reemplaza una foto, conviene cambiarle el
-               nombre; si no, el teléfono puede seguir mostrando la anterior
-               hasta 30 días. */
-            urlPattern: /\/probador\/.+\.(?:webp|png)$/,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'probador-imagenes',
-              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 30 },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
         ],
       },
       manifest: {
@@ -78,7 +63,7 @@ export default defineConfig(({ mode }) => ({
         /* `id` fija la identidad de la app: si algún día cambia start_url, sigue siendo la misma app instalada. */
         id: '/',
         lang: 'es-CL',
-        description: 'Sistema de gestión de producción de Realza Hogar: pedidos, hojas de fabricación y despachos',
+        description: 'Sistema de gestión de producción de Realza Hogar: pedidos y estaciones de fabricación',
         /* nogal-700, el color de marca real (sidebar, panel de login) --
            antes tenía un morado (#7e14ff) puesto solo de placeholder al
            inicializar el proyecto, antes de tener el logo real. */

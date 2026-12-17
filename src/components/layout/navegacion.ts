@@ -1,5 +1,5 @@
-import { LayoutDashboard, Package, Palette, Receipt, Truck, Users, type LucideIcon } from 'lucide-react'
-import { MODULOS_COMERCIALES_ACTIVOS, rolTieneAcceso } from '../../lib/modulos'
+import { ClipboardList, Factory, LayoutDashboard, Users, type LucideIcon } from 'lucide-react'
+import { rolTieneAcceso } from '../../lib/modulos'
 import { esApp } from '../../lib/plataforma'
 import type { UserRole } from '../../types'
 
@@ -27,37 +27,14 @@ export interface NavItem {
   roles?: UserRole[]
   /* Si tiene, el elemento es un desplegable: ya no es un enlace, abre estas opciones. */
   hijos?: NavHijo[]
-  /* Módulo comercial (Ventas): solo se muestra si MODULOS_COMERCIALES_ACTIVOS está encendido. */
-  comercial?: boolean
-  /* Si se muestra en el APK de bodega, que tiene solo el menú de producción. */
+  /* Si se muestra en el APK del taller, que tiene solo la estación del operario. */
   enApp?: boolean
 }
 
 const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, to: '/', roles: ['administrador'] },
-  { id: 'inventario', label: 'Inventario', icon: Package, to: '/inventario', roles: ['administrador'] },
-  /* Ventas sigue definido pero oculto mientras los módulos comerciales estén apagados (lib/modulos.ts). */
-  { id: 'ventas', label: 'Ventas', icon: Receipt, to: '/ventas', roles: ['administrador', 'vendedor'], comercial: true },
-  {
-    id: 'pedidos',
-    label: 'Pedidos',
-    icon: Truck,
-    roles: ['administrador', 'bodega'],
-    enApp: true,
-    hijos: [
-      { id: 'pedidos', label: 'Pedidos', to: '/pedidos', activaEn: /^\/pedidos(\/|$)/ },
-      { id: 'hojas', label: 'Hojas de fabricación', to: '/hojas', activaEn: /^\/hojas(\/|$)/ },
-      { id: 'despachos', label: 'Despachos', to: '/despachos', activaEn: /^\/despachos(\/|$)/ },
-    ],
-  },
-  {
-    id: 'probador',
-    label: 'Probador de colores',
-    etiquetaCorta: 'Probador',
-    icon: Palette,
-    to: '/probador',
-    roles: ['administrador', 'bodega'],
-  },
+  { id: 'general', label: 'Vista general', etiquetaCorta: 'General', icon: ClipboardList, to: '/pedidos', roles: ['administrador'] },
+  { id: 'estacion', label: 'Mi estación', etiquetaCorta: 'Estación', icon: Factory, to: '/estacion', roles: ['operario'], enApp: true },
   { id: 'usuarios', label: 'Usuarios', icon: Users, to: '/usuarios', roles: ['administrador'] },
 ]
 
@@ -65,32 +42,25 @@ const NAV: NavItem[] = [
 export const hijoActivo = (hijo: NavHijo, ruta: string) => hijo.activaEn.test(ruta)
 export const itemActivo = (item: NavItem, ruta: string) => (item.hijos ? item.hijos.some((h) => hijoActivo(h, ruta)) : false)
 
-/* `enApp`: true dentro del APK de bodega. Ahí solo entra el rol bodega y el menú es solo Pedidos, Hojas de fabricación y
-   Despachos. En la web normal no cambia nada. */
+/* `enApp`: true dentro del APK del taller. Ahí solo entran los operarios, a su estación. */
 export function navParaRol(rol: UserRole | null, enApp: boolean = esApp()): NavItem[] {
-  if (enApp) return rol === 'bodega' ? NAV.filter((item) => item.enApp) : []
+  if (enApp) return rol === 'operario' ? NAV.filter((item) => item.enApp) : []
   if (!rolTieneAcceso(rol)) return []
-  return NAV.filter((item) => (!item.comercial || MODULOS_COMERCIALES_ACTIVOS) && (!item.roles || (rol !== null && item.roles.includes(rol))))
+  return NAV.filter((item) => !item.roles || (rol !== null && item.roles.includes(rol)))
 }
 
-/* A dónde mandar a cada rol al entrar. El administrador no está acá: se
-   queda en "/", que es justamente donde vive su Dashboard (ver Inicio.tsx). */
+/* A dónde mandar a cada rol al entrar. El administrador se queda en "/", donde vive su Dashboard. */
 export function rutaInicial(rol: UserRole | null): string | null {
-  /* El vendedor está oculto: no tiene a dónde ir, Inicio le muestra que su cuenta no tiene acceso. */
-  if (rol === 'vendedor') return MODULOS_COMERCIALES_ACTIVOS ? '/ventas' : null
-  if (rol === 'bodega') return '/pedidos'
-  return null
+  return rol === 'operario' ? '/estacion' : null
 }
 
-/* Dentro del APK solo existen las pantallas de producción (y el inicio, que redirige a Pedidos). El resto -Dashboard,
-   Usuarios, Probador, y lo oculto- redirige al inicio. */
+/* Dentro del APK solo existe la pantalla de la estación (y el inicio, que redirige a ella). */
 export function rutaPermitidaEnApp(ruta: string) {
-  return esRutaDeProduccion(ruta)
+  return /^\/estacion(\/|$)/.test(ruta)
 }
 
-/* Las pantallas de producción: Pedidos (lista y detalle de un mueble), las hojas de
-   fabricación y los despachos. Los cambios de casillas sin guardar se comparten entre ellas; al salir
-   de este grupo se avisa. */
+/* Las pantallas de producción del administrador: los cambios de casillas sin guardar se
+   comparten entre ellas; al salir de este grupo se avisa. */
 export function esRutaDeProduccion(ruta: string) {
-  return /^\/(pedidos|hojas|despachos)(\/|$)/.test(ruta)
+  return /^\/pedidos(\/|$)/.test(ruta)
 }
