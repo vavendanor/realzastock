@@ -1,21 +1,235 @@
+import { Check, RotateCw, Undo2 } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Shell } from '../components/layout/Shell'
+import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
+import { Dialogo } from '../components/ui/Dialogo'
 import { useAuth } from '../hooks/useAuth'
 import { ESTACION_LABEL } from '../lib/estaciones'
+import { darListo, deshacerListo, LETRAS, letrasFaltantes, listarPiezasDeEstacion, marcarLetra, type Letra, type PiezaEstacion } from '../lib/taller'
 
-/* Pantalla del operario. La lista de muebles de la estación llega en la etapa 2. */
+/* Cada cuánto se vuelve a pedir la lista, para que aparezca lo que entrega la estación anterior. */
+const REFRESCO_MS = 20000
+
+const mensaje = (err: unknown, porDefecto: string) => (err instanceof Error ? err.message : porDefecto)
+
+const detalle = (p: PiezaEstacion) =>
+  [p.cm, p.color, p.tela, p.orientacion && p.orientacion !== 'ninguna' ? `orientación ${p.orientacion}` : null, p.patas && p.patas !== 'PREDETERMINADAS' ? `patas ${p.patas.toLowerCase()}` : null]
+    .filter(Boolean)
+    .join(' · ')
+
+const etiqueta = (texto: string, tono: 'peligro' | 'neutro') => (
+  <span
+    style={{
+      padding: '2px 10px',
+      borderRadius: 'var(--radius-pill)',
+      font: 'var(--fw-bold) var(--text-body-xs)/1.4 var(--font-sans)',
+      background: tono === 'peligro' ? 'var(--state-danger-soft)' : 'var(--arena-300)',
+      color: tono === 'peligro' ? 'var(--state-danger)' : 'var(--text-muted)',
+      whiteSpace: 'nowrap',
+    }}
+  >
+    {texto}
+  </span>
+)
+
+/* Pantalla del operario, pensada para el celular: solo los muebles de su estación. */
 export function EstacionPagina() {
   const { estacion } = useAuth()
+  const [piezas, setPiezas] = useState<PiezaEstacion[]>([])
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [porConfirmar, setPorConfirmar] = useState<PiezaEstacion | null>(null)
+  const [ocupada, setOcupada] = useState<string | null>(null)
+  /* Mientras hay un cambio en vuelo no se pisa la pantalla con una lista antigua. */
+  const enVuelo = useRef(0)
+
+  const cargar = useCallback(async () => {
+    try {
+      const lista = await listarPiezasDeEstacion()
+      if (enVuelo.current === 0) {
+        setPiezas(lista)
+        setError(null)
+      }
+    } catch (err) {
+      setError(mensaje(err, 'No se pudo cargar tu lista. Revisa la conexión.'))
+    } finally {
+      setCargando(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!estacion) return
+    const actualizar = () => {
+      if (document.visibilityState === 'visible') void cargar()
+    }
+    void cargar()
+    const reloj = window.setInterval(actualizar, REFRESCO_MS)
+    document.addEventListener('visibilitychange', actualizar)
+    return () => {
+      window.clearInterval(reloj)
+      document.removeEventListener('visibilitychange', actualizar)
+    }
+  }, [estacion, cargar])
+
+  const cambiar = async (accion: () => Promise<void>, porDefecto: string) => {
+    enVuelo.current++
+    let fallo: string | null = null
+    try {
+      await accion()
+    } catch (err) {
+      fallo = mensaje(err, porDefecto)
+    }
+    enVuelo.current--
+    await cargar()
+    if (fallo) setError(fallo)
+  }
+
+  const marcar = (p: PiezaEstacion, letra: Letra) => {
+    const valor = !p[letra]
+    setPiezas((lista) => lista.map((x) => (x.id === p.id ? { ...x, [letra]: valor } : x)))
+    void cambiar(() => marcarLetra(p.id, letra, valor), 'No se pudo guardar la marca.')
+  }
+
+  const terminar = async (p: PiezaEstacion, confirmado: boolean) => {
+    setPorConfirmar(null)
+    setOcupada(p.id)
+    await cambiar(() => darListo(p.id, confirmado), 'No se pudo marcar como listo.')
+    setOcupada(null)
+  }
+
+  const pulsarListo = (p: PiezaEstacion) => (letrasFaltantes(p).length ? setPorConfirmar(p) : void terminar(p, false))
+
+  const deshacer = async (p: PiezaEstacion) => {
+    setOcupada(p.id)
+    await cambiar(() => deshacerListo(p.id), 'No se pudo deshacer.')
+    setOcupada(null)
+  }
+
+  const pendientes = piezas.filter((p) => !p.terminado)
+  const terminadas = piezas.filter((p) => p.terminado)
 
   return (
-    <Shell eyebrow="TALLER" title={estacion ? ESTACION_LABEL[estacion] : 'Mi estación'}>
-      <Card>
-        <p data-estacion={estacion ?? ''} style={{ font: 'var(--type-body)', color: 'var(--text-muted)' }}>
-          {estacion
-            ? 'Aquí verás los muebles de tu estación.'
-            : 'Tu cuenta no tiene una estación asignada. Pídele a un administrador que te asigne una.'}
-        </p>
-      </Card>
+    <Shell
+      eyebrow="TALLER"
+      title={estacion ? ESTACION_LABEL[estacion] : 'Mi estación'}
+      actions={
+        estacion ? (
+          <Button variant="secondary" aria-label="Actualizar la lista" iconLeft={<RotateCw size={16} />} onClick={() => void cargar()}>
+            {''}
+          </Button>
+        ) : null
+      }
+    >
+      {!estacion && (
+        <Card>
+          <p data-sin-estacion style={{ font: 'var(--type-body)', color: 'var(--text-muted)' }}>
+            Tu cuenta no tiene una estación asignada. Pídele a un administrador que te asigne una.
+          </p>
+        </Card>
+      )}
+
+      {error && (
+        <Card padding="var(--space-4)" style={{ borderColor: 'var(--state-danger)' }}>
+          <span role="alert" style={{ font: 'var(--type-body)', color: 'var(--state-danger)' }}>{error}</span>
+        </Card>
+      )}
+
+      {estacion && !cargando && pendientes.length === 0 && (
+        <Card>
+          <p data-sin-pendientes style={{ font: 'var(--type-body)', color: 'var(--text-muted)' }}>No tienes muebles pendientes en tu estación.</p>
+        </Card>
+      )}
+
+      {pendientes.map((p) => (
+        <Card key={p.id} padding="var(--space-4)">
+          <div data-pieza={p.numero} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
+              <div style={{ minWidth: 0 }}>
+                <div className="rh-num" style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>Pedido {p.numero}</div>
+                <div style={{ font: 'var(--type-h3)', color: 'var(--text-strong)' }}>{[p.tipo, p.modelo].filter(Boolean).join(' ') || '—'}</div>
+              </div>
+              {p.atrasado && etiqueta('Atrasado', 'peligro')}
+            </div>
+            <div style={{ font: 'var(--type-body)', color: 'var(--text-body)' }}>{detalle(p) || '—'}</div>
+            <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>Comuna: {p.comuna ?? '—'}</div>
+            {p.notas && (
+              <div style={{ padding: 'var(--space-3)', background: 'var(--arena-100)', borderRadius: 'var(--radius-sm)', font: 'var(--type-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {p.notas}
+              </div>
+            )}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-2)' }}>
+              {LETRAS.map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  aria-pressed={p[l]}
+                  aria-label={`${l.toUpperCase()} del pedido ${p.numero}`}
+                  disabled={ocupada === p.id}
+                  onClick={() => marcar(p, l)}
+                  style={{
+                    height: 56,
+                    borderRadius: 'var(--radius-sm)',
+                    border: `2px solid ${p[l] ? 'var(--state-success)' : 'var(--border-default)'}`,
+                    background: p[l] ? 'var(--state-success-soft)' : 'var(--surface-card)',
+                    font: 'var(--fw-bold) var(--text-body-lg)/1 var(--font-sans)',
+                    color: 'var(--text-strong)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                  }}
+                >
+                  {l.toUpperCase()}
+                  {p[l] && <Check size={16} />}
+                </button>
+              ))}
+            </div>
+            <Button size="touch" variant="accent" fullWidth disabled={ocupada === p.id} iconLeft={<Check size={18} />} onClick={() => pulsarListo(p)}>
+              Listo
+            </Button>
+          </div>
+        </Card>
+      ))}
+
+      {terminadas.length > 0 && (
+        <Card padding="var(--space-4)" title="Terminados hoy" subtitle="Puedes deshacer mientras la estación siguiente no haya empezado">
+          {terminadas.map((p, i) => (
+            <div
+              key={p.id}
+              data-terminada={p.numero}
+              style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-3)', padding: 'var(--space-3) 0', borderTop: i ? '1px solid var(--border-hairline)' : 'none' }}
+            >
+              <span style={{ font: 'var(--type-body)', color: 'var(--text-strong)', minWidth: 0 }}>
+                {p.numero} · {p.modelo ?? '—'}
+              </span>
+              <Button size="md" variant="secondary" disabled={ocupada === p.id} iconLeft={<Undo2 size={15} />} onClick={() => void deshacer(p)}>
+                Deshacer
+              </Button>
+            </div>
+          ))}
+        </Card>
+      )}
+
+      {porConfirmar && (
+        <Dialogo
+          titulo="Faltan letras por marcar"
+          alCancelar={() => setPorConfirmar(null)}
+          acciones={
+            <>
+              <Button size="touch" variant="secondary" data-inicial onClick={() => setPorConfirmar(null)}>
+                Volver
+              </Button>
+              <Button size="touch" variant="accent" onClick={() => void terminar(porConfirmar, true)}>
+                Sí, dar listo
+              </Button>
+            </>
+          }
+        >
+          Te falta marcar <strong>{letrasFaltantes(porConfirmar).join(', ')}</strong> del pedido {porConfirmar.numero}. ¿Seguro que quieres ponerlo listo?
+        </Dialogo>
+      )}
     </Shell>
   )
 }
