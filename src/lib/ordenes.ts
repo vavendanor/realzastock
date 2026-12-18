@@ -198,6 +198,9 @@ export const FILTROS_ORDENES_VACIOS: FiltrosOrdenes = {
   planificado: '',
 }
 
+/* Al abrir la Vista general se ven solo los pendientes; fabricados y entregados se piden con el filtro. */
+export const FILTROS_ORDENES_INICIALES: FiltrosOrdenes = { ...FILTROS_ORDENES_VACIOS, estado: 'por_fabricar' }
+
 /* Cuántos filtros (sin contar "mostrar adicionales") están puestos. */
 export function filtrosActivos(f: FiltrosOrdenes) {
   return [f.desde, f.hasta, f.estado !== 'todos' ? f.estado : '', f.comuna, f.modelo, f.tela, f.origen !== 'todos' ? f.origen : '', f.planificado].filter(
@@ -471,4 +474,27 @@ export async function listarAvance(ordenId: string): Promise<AvanceDeEstacion[]>
   const { data, error } = await supabase.from('orden_estaciones').select('estacion,b,i,a,c,listo_en,faltantes').eq('orden_id', ordenId)
   if (error) throw new Error(error.message)
   return (data ?? []) as AvanceDeEstacion[]
+}
+
+export interface Devolucion {
+  estacion: Estacion
+  motivo: string | null
+  creado_en: string
+  quien: string | null
+}
+
+/* Veces que un operario devolvió (deshizo) el mueble: cuándo, en qué estación, quién y por qué. */
+export async function listarDevoluciones(ordenId: string): Promise<Devolucion[]> {
+  const { data, error } = await supabase
+    .from('orden_devoluciones')
+    .select('estacion,motivo,creado_en,usuarios(nombre)')
+    .eq('orden_id', ordenId)
+    .order('creado_en', { ascending: false })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as unknown as { estacion: Estacion; motivo: string | null; creado_en: string; usuarios: { nombre: string } | { nombre: string }[] | null }[]).map((d) => ({
+    estacion: d.estacion,
+    motivo: d.motivo,
+    creado_en: d.creado_en,
+    quien: (Array.isArray(d.usuarios) ? d.usuarios[0]?.nombre : d.usuarios?.nombre) ?? null,
+  }))
 }

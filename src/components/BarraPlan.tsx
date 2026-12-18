@@ -25,11 +25,21 @@ interface Props {
 export function BarraPlan({ elegidas, filtradas, alElegirFiltradas, alLimpiar, alHacer }: Props) {
   const hoy = hoyEnChile()
   const [fecha, setFecha] = useState(hoy)
-  const [estacion, setEstacion] = useState<Estacion>('corte')
+  /* Vacío: cada mueble sigue en su estación (los que no tenían, parten en Corte). */
+  const [estacion, setEstacion] = useState<Estacion | ''>('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmarMover, setConfirmarMover] = useState(false)
   const ids = elegidas.map((o) => o.id)
+  /* Los que hay que cambiar de estación: los que ya están en otra (los nuevos parten en Corte). */
+  const aMover = estacion ? elegidas.filter((o) => (o.estacion ?? 'corte') !== estacion) : []
+  const conMarcas = aMover.filter((o) => o.estacion !== null)
+
+  const planificar = () =>
+    hacer(async () => {
+      await planificarMuebles(ids, fecha)
+      if (estacion && aMover.length) await moverAEstacion(aMover.map((o) => o.id), estacion)
+    })
 
   const hacer = async (accion: () => Promise<void>, cambia = true) => {
     setError(null)
@@ -57,15 +67,24 @@ export function BarraPlan({ elegidas, filtradas, alElegirFiltradas, alLimpiar, a
         ) : (
           <>
             <Input label="Día" type="date" size="sm" min={hoy} value={fecha} onChange={(e) => setFecha(e.target.value)} />
-            <Button size="sm" variant="accent" iconLeft={<CalendarPlus size={15} />} disabled={ocupado || !fecha} onClick={() => void hacer(() => planificarMuebles(ids, fecha))}>
+            <Select
+              label="Estación"
+              size="sm"
+              value={estacion}
+              onChange={(e) => setEstacion(e.target.value as Estacion | '')}
+              options={[{ value: '', label: 'La misma' }, ...opcionesDeEstacion()]}
+            />
+            <Button
+              size="sm"
+              variant="accent"
+              iconLeft={<CalendarPlus size={15} />}
+              disabled={ocupado || !fecha}
+              onClick={() => (conMarcas.length ? setConfirmarMover(true) : void planificar())}
+            >
               Planificar
             </Button>
             <Button size="sm" variant="secondary" disabled={ocupado} onClick={() => void hacer(() => planificarMuebles(ids, null))}>
               Quitar del plan
-            </Button>
-            <Select label="Estación" size="sm" value={estacion} onChange={(e) => setEstacion(e.target.value as Estacion)} options={opcionesDeEstacion()} />
-            <Button size="sm" variant="secondary" disabled={ocupado} onClick={() => setConfirmarMover(true)}>
-              Mover ahí
             </Button>
             <Button size="sm" variant="secondary" iconLeft={<FileSpreadsheet size={15} />} disabled={ocupado} onClick={() => void hacer(() => exportarPlan(elegidas), false)}>
               Excel
@@ -81,9 +100,9 @@ export function BarraPlan({ elegidas, filtradas, alElegirFiltradas, alLimpiar, a
           {error}
         </p>
       )}
-      {confirmarMover && (
+      {confirmarMover && estacion && (
         <Dialogo
-          titulo={`Mover a ${ESTACION_LABEL[estacion]}`}
+          titulo={`Pasar a ${ESTACION_LABEL[estacion]}`}
           alCancelar={() => setConfirmarMover(false)}
           acciones={
             <>
@@ -94,15 +113,15 @@ export function BarraPlan({ elegidas, filtradas, alElegirFiltradas, alLimpiar, a
                 variant="accent"
                 onClick={() => {
                   setConfirmarMover(false)
-                  void hacer(() => moverAEstacion(ids, estacion))
+                  void planificar()
                 }}
               >
-                Sí, mover
+                Sí, planificar
               </Button>
             </>
           }
         >
-          Vas a mover {elegidas.length} {elegidas.length === 1 ? 'mueble' : 'muebles'} a {ESTACION_LABEL[estacion]}. Se borran las marcas de esa estación y de las siguientes.
+          {conMarcas.length} {conMarcas.length === 1 ? 'mueble ya está' : 'muebles ya están'} en otra estación y {conMarcas.length === 1 ? 'pasará' : 'pasarán'} a {ESTACION_LABEL[estacion]}. Se borran las marcas de esa estación y de las siguientes.
         </Dialogo>
       )}
     </Card>

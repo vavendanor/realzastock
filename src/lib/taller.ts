@@ -44,5 +44,5 @@ async function llamar(funcion: string, args: Record<string, unknown>) {
 
 export const marcarLetra = (id: string, letra: Letra, valor: boolean) => llamar('estacion_marcar', { p_orden_id: id, p_letra: letra, p_valor: valor })
 export const darListo = (id: string, confirmado: boolean) => llamar('estacion_listo', { p_orden_id: id, p_confirmado: confirmado })
-export const deshacerListo = (id: string) => llamar('estacion_deshacer', { p_orden_id: id })
+export const deshacerListo = (id: string, motivo = '') => llamar('estacion_deshacer', { p_orden_id: id, p_motivo: motivo.trim() || null })
 

@@ -7,6 +7,7 @@ import {
   contarOrdenesTotales,
   ESTADO_ORDEN_LABEL,
   fechaLocal,
+  FILTROS_ORDENES_INICIALES,
   FILTROS_ORDENES_VACIOS,
   filtrosActivos,
   formatearFechaPedido,
@@ -26,6 +27,7 @@ import { ESTACION_LABEL } from '../lib/estaciones'
 import { leerCalendario } from '../lib/feriados'
 import type { EstadoOrden, OrdenFabricacion } from '../types'
 import { BarraPlan } from './BarraPlan'
+import { BotonEntregar } from './BotonEntregar'
 import { SemanaPlan } from './SemanaPlan'
 import { Button } from './ui/Button'
 import { Card } from './ui/Card'
@@ -109,7 +111,7 @@ export function ProduccionLista({ recargaToken }: Props) {
   const navigate = useNavigate()
   const esEscritorio = useEsEscritorio()
 
-  const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_ORDENES_VACIOS)
+  const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_ORDENES_INICIALES)
   const [ordenes, setOrdenes] = useState<OrdenFabricacion[]>([])
   const [limitado, setLimitado] = useState(false)
   const [cargando, setCargando] = useState(true)
@@ -266,11 +268,41 @@ export function ProduccionLista({ recargaToken }: Props) {
     if (o.estado !== 'por_fabricar') return null
     if (!o.planificadoPara || !o.estacion) return <span style={{ font: 'var(--type-caption)', color: 'var(--text-faint)' }}>Sin planificar</span>
     return (
-      <span style={{ font: 'var(--type-caption)', color: 'var(--text-body)' }}>
+      <span
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          padding: '3px 10px',
+          borderRadius: 999,
+          background: 'var(--arena-200)',
+          color: 'var(--text-strong)',
+          font: 'var(--type-caption)',
+          whiteSpace: 'nowrap',
+        }}
+      >
         <strong>{ESTACION_LABEL[o.estacion]}</strong> · {formatearFechaPedido(o.planificadoPara)}
       </span>
     )
   }
+
+  const entregar = (o: OrdenFabricacion, size: 'sm' | 'touch') => {
+    if (o.estado !== 'fabricado' && o.estado !== 'en_despacho') return null
+    if (/^RETIRO/i.test(o.comuna ?? '')) return null
+    return <BotonEntregar orden={o} size={size} alHecho={alHacer} alFallar={setError} />
+  }
+
+  const abrirNumero = (o: OrdenFabricacion) => (
+    <button
+      type="button"
+      onClick={() => abrir(o)}
+      aria-label={`Abrir ${o.numero}`}
+      className="rh-num"
+      style={{ font: 'var(--type-body-strong)', color: 'var(--action-accent)', textDecoration: 'underline', background: 'none', border: 0, padding: 0, cursor: 'pointer' }}
+    >
+      {o.numero}
+    </button>
+  )
 
   /* ---------------- Resumen por estado ---------------- */
   const resumen = (
@@ -446,17 +478,15 @@ export function ProduccionLista({ recargaToken }: Props) {
       header: 'N° y estado',
       render: (o) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' }}>
-          <span className="rh-num" style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>
-            {o.numero}
-          </span>
+          {abrirNumero(o)}
           <EstadoOrdenBadge estado={o.estado} />
           {preparadoPorShopify(o) && chip('Preparado en Shopify', 'neutro')}
           {shopifyDesmarco(o) && chip('Shopify ya no lo tiene preparado', 'aviso')}
-          {o.origen === 'manual_shopify' && chip('Manual', 'neutro')}
           {o.esAdicional && chip('Adicional', 'neutro')}
         </div>
       ),
     },
+    { key: 'taller', header: 'Estación y día', render: enTaller },
     {
       key: 'mueble',
       header: 'Mueble',
@@ -465,22 +495,6 @@ export function ProduccionLista({ recargaToken }: Props) {
           <div style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>{o.modelo ?? '—'}</div>
           {subtitulo(o) && <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>{subtitulo(o)}</div>}
           {mencionaPatas(o) && <div style={{ marginTop: 4 }}>{chip('Patas en la nota', 'aviso')}</div>}
-          {o.notasProduccion && (
-            <div
-              title={o.notasProduccion}
-              style={{
-                marginTop: 4,
-                font: 'var(--type-caption)',
-                color: 'var(--text-body)',
-                display: '-webkit-box',
-                WebkitLineClamp: 2,
-                WebkitBoxOrient: 'vertical',
-                overflow: 'hidden',
-              }}
-            >
-              {o.notasProduccion}
-            </div>
-          )}
         </div>
       ),
     },
@@ -511,7 +525,7 @@ export function ProduccionLista({ recargaToken }: Props) {
       ),
     },
     { key: 'plazo', header: 'Plazo', render: plazo },
-    { key: 'taller', header: 'Estación y día', render: enTaller },
+    { key: 'accion', header: '', render: (o) => entregar(o, 'sm') },
   ]
 
   /* ---------------- Contenido principal ---------------- */
@@ -612,7 +626,7 @@ export function ProduccionLista({ recargaToken }: Props) {
             sinResultados
           ) : (
             <>
-              <DataTable compacta rows={visibles} columns={columnas} onRowClick={abrir} emptyLabel="Cargando órdenes..." />
+              <DataTable compacta rows={visibles} columns={columnas} emptyLabel="Cargando órdenes..." />
               {paginador}
             </>
           )}
@@ -627,14 +641,11 @@ export function ProduccionLista({ recargaToken }: Props) {
           {!cargando && ordenes.length === 0 && <Card>{sinResultados}</Card>}
           {visibles.map((o) => (
             <Card key={o.id} padding="var(--space-4)">
-              <div onClick={() => abrir(o)} style={{ cursor: 'pointer' }}>
+              <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 'var(--space-3)' }}>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
-                      <span className="rh-num" style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>
-                        {o.numero}
-                      </span>
-                      {o.origen === 'manual_shopify' && chip('Manual', 'neutro')}
+                      {abrirNumero(o)}
                       {o.esAdicional && chip('Adicional', 'neutro')}
                     </div>
                     <div style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>{o.modelo ?? '—'}</div>
@@ -665,14 +676,12 @@ export function ProduccionLista({ recargaToken }: Props) {
                   </span>
                   {o.comunaRevisar && chip('Revisar comuna', 'aviso')}
                 </div>
-                {o.notasProduccion && (
-                  <div style={{ font: 'var(--type-caption)', color: 'var(--text-body)', marginTop: 'var(--space-2)' }}>{o.notasProduccion}</div>
-                )}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap', marginTop: 'var(--space-3)' }}>
                 {casillaElegir(o, true)}
                 {plazo(o)}
                 {enTaller(o)}
+                {entregar(o, 'touch')}
               </div>
             </Card>
           ))}

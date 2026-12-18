@@ -27,7 +27,7 @@ function responder(peticion, rol) {
   const json = (cuerpo, extra = {}) => peticion.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', ...extra }, body: JSON.stringify(cuerpo) })
   if (peticion.method() === 'OPTIONS') return peticion.respond({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
   const tabla = url.pathname.replace('/rest/v1/', '')
-  llamadas.push({ tabla, cuerpo: peticion.postData() })
+  llamadas.push({ tabla, cuerpo: peticion.postData(), busqueda: url.search })
   if (url.pathname.startsWith('/auth/')) return json({ id: 'u', email: 'a@x.cl' })
   if (tabla === 'usuarios') {
     const fila = { rol, estacion: rol === 'operario' ? 'corte' : null }
@@ -47,7 +47,7 @@ function responder(peticion, rol) {
   return json([])
 }
 
-const navegador = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', acceptInsecureCerts: true })
+const navegador = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', acceptInsecureCerts: true, headless: true, args: ['--no-sandbox'] })
 const errores = []
 async function abrir(rol, ruta, ancho, alto) {
   const contexto = await navegador.createBrowserContext()
@@ -89,12 +89,18 @@ chequeo('Listo con letras faltantes muestra la alerta', /Te falta marcar/.test(s
 await p.screenshot({ path: `${CAPTURAS}/operario-alerta.png` })
 await pulsar(p, 'Sí, dar listo')
 chequeo('al confirmar se envía el listo', llamadas.some((l) => l.tabla === 'rpc/estacion_listo' && l.cuerpo.includes('true')))
-chequeo('Deshacer llama a la función', (await pulsar(p, 'Deshacer')) && llamadas.some((l) => l.tabla === 'rpc/estacion_deshacer'))
+chequeo('Devolver pide confirmación y registra el motivo', (await pulsar(p, 'Devolver')) && (await p.$('textarea[aria-label="Motivo de la devolución"]')) !== null)
+await p.type('textarea', 'Falta una pata')
+await pulsar(p, 'Sí, devolver')
+chequeo('Devolver llama a la función con el motivo', llamadas.some((l) => l.tabla === 'rpc/estacion_deshacer' && l.cuerpo.includes('Falta una pata')))
 
 p = await abrir('administrador', '/pedidos', 1366, 900)
 s = await texto(p)
 chequeo('vista general: semana, plazo, estación y estados nuevos', /Semana/i.test(s) && /Faltan? \d+ día|Vence hoy/.test(s) && /Sin planificar/.test(s) && /Pendiente/.test(s), s.slice(0, 300))
 chequeo('vista general: sin casillas de etapas', !/LISTO/.test(s))
+chequeo('vista general: abre solo los por fabricar', llamadas.some((l) => l.tabla === 'ordenes_fabricacion' && /estado=eq\.por_fabricar/.test(l.busqueda)))
+chequeo('vista general: sin notas ni "Manual" en la lista', !/Patas altas/.test(s) && (await p.$$eval('tbody tr', (f) => f.every((r) => !/Manual/.test(r.innerText)))))
+chequeo('vista general: botón Entregado en el pedido fabricado', (await p.evaluate(() => [...document.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Entregado'))))
 await p.screenshot({ path: `${CAPTURAS}/vista-general.png` })
 await p.click('input[aria-label="Elegir el mueble 1501"]')
 await p.evaluate(() => document.querySelector('table')?.scrollIntoView({ block: 'end' }))

@@ -60,10 +60,10 @@ export function SemanaPlan({ dia, version, alElegir }: Props) {
                 padding: 'var(--space-3)',
                 borderRadius: 'var(--radius-sm)',
                 border: `2px solid ${activo ? 'var(--action-accent)' : d.fecha === hoy ? 'var(--border-strong)' : 'var(--border-hairline)'}`,
-                background: 'var(--surface-card)',
+                background: d.fecha < hoy ? 'var(--arena-200)' : 'var(--state-success-soft)',
                 cursor: 'pointer',
                 font: 'var(--type-caption)',
-                color: 'var(--text-muted)',
+                color: d.fecha < hoy ? 'var(--text-faint)' : 'var(--text-body)',
               }}
             >
               {d.nombre} {d.fecha.slice(8)}-{d.fecha.slice(5, 7)}

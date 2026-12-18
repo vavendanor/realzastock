@@ -41,6 +41,8 @@ export function EstacionPagina() {
   const [error, setError] = useState<string | null>(null)
   const [porConfirmar, setPorConfirmar] = useState<PiezaEstacion | null>(null)
   const [ocupada, setOcupada] = useState<string | null>(null)
+  const [devolviendo, setDevolviendo] = useState<PiezaEstacion | null>(null)
+  const [motivo, setMotivo] = useState('')
   /* Mientras hay un cambio en vuelo no se pisa la pantalla con una lista antigua. */
   const enVuelo = useRef(0)
 
@@ -100,9 +102,11 @@ export function EstacionPagina() {
 
   const pulsarListo = (p: PiezaEstacion) => (letrasFaltantes(p).length ? setPorConfirmar(p) : void terminar(p, false))
 
-  const deshacer = async (p: PiezaEstacion) => {
+  const deshacer = async (p: PiezaEstacion, razon: string) => {
+    setDevolviendo(null)
+    setMotivo('')
     setOcupada(p.id)
-    await cambiar(() => deshacerListo(p.id), 'No se pudo deshacer.')
+    await cambiar(() => deshacerListo(p.id, razon), 'No se pudo deshacer.')
     setOcupada(null)
   }
 
@@ -194,7 +198,7 @@ export function EstacionPagina() {
       ))}
 
       {terminadas.length > 0 && (
-        <Card padding="var(--space-4)" title="Terminados hoy" subtitle="Puedes deshacer mientras la estación siguiente no haya empezado">
+        <Card padding="var(--space-4)" title="Terminados hoy" subtitle="Puedes devolverlos mientras la estación siguiente no haya empezado">
           {terminadas.map((p, i) => (
             <div
               key={p.id}
@@ -204,12 +208,54 @@ export function EstacionPagina() {
               <span style={{ font: 'var(--type-body)', color: 'var(--text-strong)', minWidth: 0 }}>
                 {p.numero} · {p.modelo ?? '—'}
               </span>
-              <Button size="md" variant="secondary" disabled={ocupada === p.id} iconLeft={<Undo2 size={15} />} onClick={() => void deshacer(p)}>
-                Deshacer
+              <Button size="md" variant="secondary" disabled={ocupada === p.id} iconLeft={<Undo2 size={15} />} onClick={() => setDevolviendo(p)}>
+                Devolver
               </Button>
             </div>
           ))}
         </Card>
+      )}
+
+      {devolviendo && (
+        <Dialogo
+          titulo="Devolver el mueble"
+          alCancelar={() => {
+            setDevolviendo(null)
+            setMotivo('')
+          }}
+          acciones={
+            <>
+              <Button
+                size="touch"
+                variant="secondary"
+                onClick={() => {
+                  setDevolviendo(null)
+                  setMotivo('')
+                }}
+              >
+                Cancelar
+              </Button>
+              <Button size="touch" variant="accent" data-inicial onClick={() => void deshacer(devolviendo, motivo)}>
+                Sí, devolver
+              </Button>
+            </>
+          }
+        >
+          <p>
+            El pedido {devolviendo.numero} vuelve a tu lista. Queda anotado que lo devolviste.
+          </p>
+          <label style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)', marginTop: 'var(--space-3)' }}>
+            <span style={{ font: 'var(--type-label)', color: 'var(--text-strong)' }}>¿Por qué lo devuelves? (opcional)</span>
+            <textarea
+              aria-label="Motivo de la devolución"
+              value={motivo}
+              maxLength={300}
+              rows={3}
+              onChange={(e) => setMotivo(e.target.value)}
+              style={{ font: 'var(--type-body)', padding: 'var(--space-3)', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)', resize: 'vertical' }}
+            />
+          </label>
+        </Dialogo>
       )}
 
       {porConfirmar && (

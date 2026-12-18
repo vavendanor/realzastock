@@ -2,7 +2,7 @@ import { PackageCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { marcarEntregado } from '../lib/entrega'
 import { ESTACION_LABEL, ESTACIONES } from '../lib/estaciones'
-import { formatearFechaPedido, listarAvance, moverAEstacion, type AvanceDeEstacion } from '../lib/ordenes'
+import { formatearFechaPedido, listarAvance, listarDevoluciones, moverAEstacion, type AvanceDeEstacion, type Devolucion } from '../lib/ordenes'
 import { opcionesDeEstacion } from '../lib/usuarios'
 import type { Estacion, OrdenFabricacion } from '../types'
 import { Button } from './ui/Button'
@@ -23,6 +23,7 @@ const esPieza = (o: OrdenFabricacion) => !o.esAdicional || o.tipo === 'COJÍN'
 /* Por dónde va el mueble, devolverlo a una estación y marcar el pedido como entregado. */
 export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
   const [avance, setAvance] = useState<AvanceDeEstacion[]>([])
+  const [devoluciones, setDevoluciones] = useState<Devolucion[]>([])
   const [estacion, setEstacion] = useState<Estacion>('corte')
   const [pregunta, setPregunta] = useState<'mover' | 'entregar' | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -32,6 +33,9 @@ export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
     listarAvance(orden.id)
       .then(setAvance)
       .catch((err) => setError(err instanceof Error ? err.message : 'No se pudo leer el avance'))
+    listarDevoluciones(orden.id)
+      .then(setDevoluciones)
+      .catch(() => setDevoluciones([]))
   }, [orden.id, orden.actualizadoEn])
 
   const cancelada = orden.canceladoEn !== null
@@ -80,6 +84,18 @@ export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
           </div>
         )
       })}
+
+      {devoluciones.length > 0 && (
+        <div data-devoluciones style={{ padding: 'var(--space-3) 0', borderTop: '1px solid var(--border-hairline)' }}>
+          <strong style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)' }}>Devoluciones del operario</strong>
+          {devoluciones.map((d) => (
+            <div key={d.creado_en} style={{ font: 'var(--type-caption)', color: 'var(--text-body)', marginTop: 4 }}>
+              {ESTACION_LABEL[d.estacion]} · {fechaHora(d.creado_en)}
+              {d.quien ? ` · ${d.quien}` : ''} · {d.motivo ? `"${d.motivo}"` : 'sin motivo'}
+            </div>
+          ))}
+        </div>
+      )}
 
       {!cancelada && esPieza(orden) && orden.estado !== 'entregado' && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: 'var(--space-3)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--border-hairline)' }}>
