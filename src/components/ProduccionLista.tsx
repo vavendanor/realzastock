@@ -7,7 +7,6 @@ import {
   contarOrdenesTotales,
   ESTADO_ORDEN_LABEL,
   fechaLocal,
-  FILTROS_ORDENES_INICIALES,
   FILTROS_ORDENES_VACIOS,
   filtrosActivos,
   formatearFechaPedido,
@@ -111,7 +110,9 @@ export function ProduccionLista({ recargaToken }: Props) {
   const navigate = useNavigate()
   const esEscritorio = useEsEscritorio()
 
-  const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_ORDENES_INICIALES)
+  const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_ORDENES_VACIOS)
+  /* Al entrar se ven solo los pendientes, sin filtro puesto. Apenas se toca un filtro o un día, se ven todos los estados. */
+  const [soloPendientes, setSoloPendientes] = useState(true)
   const [ordenes, setOrdenes] = useState<OrdenFabricacion[]>([])
   const [limitado, setLimitado] = useState(false)
   const [cargando, setCargando] = useState(true)
@@ -132,6 +133,7 @@ export function ProduccionLista({ recargaToken }: Props) {
   /* Al cambiar un filtro se vuelve a la página 1: la lista nueva puede ser más corta que la página en que se estaba. */
   const cambiarFiltros = (parcial: Partial<FiltrosOrdenes>) => {
     setPagina(1)
+    setSoloPendientes(false)
     setFiltros((f) => ({ ...f, ...parcial }))
     /* Al cambiar de filtro se suelta la selección: no se actúa sobre muebles que no se ven. */
     setElegidas(new Map())
@@ -139,6 +141,7 @@ export function ProduccionLista({ recargaToken }: Props) {
   const nFiltros = filtrosActivos(filtros)
   const limpiarFiltros = () => {
     setPagina(1)
+    setSoloPendientes(true)
     setFiltros({ ...FILTROS_ORDENES_VACIOS, incluirAdicionales: filtros.incluirAdicionales })
   }
 
@@ -153,7 +156,7 @@ export function ProduccionLista({ recargaToken }: Props) {
     setCargando(true)
     setError(null)
     try {
-      const resultado = await listarOrdenes(filtros)
+      const resultado = await listarOrdenes(soloPendientes ? { ...filtros, estado: 'por_fabricar' } : filtros)
       if (numero !== peticion.current) return
       setOrdenes(resultado.ordenes)
       setLimitado(resultado.limitado)
@@ -162,7 +165,7 @@ export function ProduccionLista({ recargaToken }: Props) {
     } finally {
       if (numero === peticion.current) setCargando(false)
     }
-  }, [filtros, fechasInvertidas])
+  }, [filtros, soloPendientes, fechasInvertidas])
 
   const incluirAdicionales = filtros.incluirAdicionales
   const cargarResumen = useCallback(async () => {
@@ -273,11 +276,13 @@ export function ProduccionLista({ recargaToken }: Props) {
           display: 'inline-flex',
           alignItems: 'center',
           gap: 6,
-          padding: '3px 10px',
+          padding: '6px 14px',
           borderRadius: 999,
-          background: 'var(--arena-200)',
-          color: 'var(--text-strong)',
-          font: 'var(--type-caption)',
+          background: 'var(--action-accent)',
+          color: '#fff',
+          fontSize: 16,
+          fontWeight: 600,
+          lineHeight: 1.2,
           whiteSpace: 'nowrap',
         }}
       >
@@ -428,7 +433,7 @@ export function ProduccionLista({ recargaToken }: Props) {
           size="sm"
           variant="ghost"
           iconLeft={<FilterX size={15} />}
-          disabled={nFiltros === 0}
+          disabled={nFiltros === 0 && soloPendientes}
           onClick={limpiarFiltros}
         >
           Limpiar filtros
@@ -596,7 +601,9 @@ export function ProduccionLista({ recargaToken }: Props) {
     )
   }
 
-  const subtituloListado = cargando ? 'Cargando...' : `${ordenes.length} ${ordenes.length === 1 ? 'orden' : 'órdenes'}`
+  const subtituloListado = cargando
+    ? 'Cargando...'
+    : `${ordenes.length} ${ordenes.length === 1 ? 'orden' : 'órdenes'}${soloPendientes ? ' · solo pendientes (elige un día o un filtro para ver todos los estados)' : ''}`
 
   return (
     <>

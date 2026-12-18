@@ -199,7 +199,6 @@ export const FILTROS_ORDENES_VACIOS: FiltrosOrdenes = {
 }
 
 /* Al abrir la Vista general se ven solo los pendientes; fabricados y entregados se piden con el filtro. */
-export const FILTROS_ORDENES_INICIALES: FiltrosOrdenes = { ...FILTROS_ORDENES_VACIOS, estado: 'por_fabricar' }
 
 /* Cuántos filtros (sin contar "mostrar adicionales") están puestos. */
 export function filtrosActivos(f: FiltrosOrdenes) {
