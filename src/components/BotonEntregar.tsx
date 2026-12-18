@@ -34,7 +34,7 @@ export function BotonEntregar({ orden, alHecho, alFallar, size = 'sm' }: Props) 
 
   return (
     <>
-      <Button size={size} variant="secondary" disabled={ocupado} iconLeft={<PackageCheck size={15} />} onClick={() => setPregunta(true)}>
+      <Button size={size} variant="success" disabled={ocupado} iconLeft={<PackageCheck size={15} />} onClick={() => setPregunta(true)}>
         {ocupado ? 'Actualizando...' : 'Entregado'}
       </Button>
       {pregunta && (
@@ -46,7 +46,7 @@ export function BotonEntregar({ orden, alHecho, alFallar, size = 'sm' }: Props) 
               <Button variant="secondary" data-inicial onClick={() => setPregunta(false)}>
                 Cancelar
               </Button>
-              <Button variant="danger" onClick={() => void entregar()}>
+              <Button variant="success" onClick={() => void entregar()}>
                 Sí, marcar entregado
               </Button>
             </>

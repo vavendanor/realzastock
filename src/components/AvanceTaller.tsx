@@ -75,10 +75,11 @@ export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
             {LETRAS.map((l) => (
               <span key={l} style={{ font: 'var(--type-label)', color: fila?.[l] ? 'var(--state-success)' : 'var(--text-faint)' }}>
                 {l.toUpperCase()} {fila?.[l] ? '✓' : '·'}
+                {fila?.[l] && fila[`${l}_por`] && <span style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}> {fila[`${l}_por`]}</span>}
               </span>
             ))}
             <span style={{ font: 'var(--type-caption)', color: 'var(--text-muted)', marginLeft: 'auto' }}>
-              {fila?.listo_en ? `Listo ${fechaHora(fila.listo_en)}` : ''}
+              {fila?.listo_en ? `Listo ${fechaHora(fila.listo_en)}${fila.listo_por ? ` · lo pasó ${fila.listo_por}` : ''}` : ''}
               {fila?.faltantes.length ? ` · sin marcar: ${fila.faltantes.join(', ')}` : ''}
             </span>
           </div>
@@ -108,7 +109,7 @@ export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
 
       {!cancelada && fabricados.length > 0 && (
         <div style={{ paddingTop: 'var(--space-4)', marginTop: 'var(--space-4)', borderTop: '1px solid var(--border-hairline)' }}>
-          <Button variant="accent" iconLeft={<PackageCheck size={17} />} disabled={ocupado || sinFabricar.length > 0 || esRetiro} onClick={() => setPregunta('entregar')}>
+          <Button variant="success" iconLeft={<PackageCheck size={17} />} disabled={ocupado || sinFabricar.length > 0 || esRetiro} onClick={() => setPregunta('entregar')}>
             {ocupado ? 'Actualizando...' : 'Marcar pedido entregado'}
           </Button>
           {(sinFabricar.length > 0 || esRetiro) && (
@@ -137,7 +138,7 @@ export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
                 Cancelar
               </Button>
               <Button
-                variant={pregunta === 'entregar' ? 'danger' : 'accent'}
+                variant={pregunta === 'entregar' ? 'success' : 'accent'}
                 onClick={() => void hacer(() => (pregunta === 'mover' ? moverAEstacion([orden.id], estacion) : marcarEntregado(orden.shopifyOrderId)))}
               >
                 {pregunta === 'mover' ? 'Sí, mover' : 'Sí, marcar entregado'}

@@ -104,6 +104,8 @@ const antes = llamadas.length
 await p.click('button[data-dia]')
 await new Promise((r) => setTimeout(r, 800))
 chequeo('al elegir un día se ven todos los estados', llamadas.slice(antes).some((l) => l.tabla === 'ordenes_fabricacion' && !/estado=/.test(l.busqueda)))
+chequeo('vista general: se puede buscar por N° de pedido y ver todos los entregados', /Buscar por N° de pedido/.test(s) && /Ver todos los entregados/.test(s))
+chequeo('vista general: pide solo entregados de la semana', llamadas.some((l) => l.tabla === 'ordenes_fabricacion' && /despachado_en\.gte/.test(decodeURIComponent(l.busqueda))))
 chequeo('vista general: sin notas ni "Manual" en la lista', !/Patas altas/.test(s) && (await p.$$eval('tbody tr', (f) => f.every((r) => !/Manual/.test(r.innerText)))))
 chequeo('vista general: botón Entregado en el pedido fabricado', (await p.evaluate(() => [...document.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Entregado'))))
 await p.screenshot({ path: `${CAPTURAS}/vista-general.png` })

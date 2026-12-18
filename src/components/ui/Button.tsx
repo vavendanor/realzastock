@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
 import { useState } from 'react'
 
-type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'accent' | 'secondary' | 'ghost' | 'danger' | 'success'
 type Size = 'sm' | 'md' | 'lg' | 'touch'
 
 const variantes: Record<Variant, CSSProperties> = {
@@ -10,6 +10,7 @@ const variantes: Record<Variant, CSSProperties> = {
   secondary: { background: 'var(--surface-card)', color: 'var(--text-strong)', border: '1px solid var(--border-default)' },
   ghost: { background: 'transparent', color: 'var(--text-body)', border: '1px solid transparent' },
   danger: { background: 'var(--state-danger)', color: 'var(--text-invert)', border: '1px solid var(--state-danger)' },
+  success: { background: 'var(--state-success)', color: 'var(--text-invert)', border: '1px solid var(--state-success)' },
 }
 
 const hoverVariantes: Record<Variant, CSSProperties> = {
@@ -18,6 +19,7 @@ const hoverVariantes: Record<Variant, CSSProperties> = {
   secondary: { background: 'var(--arena-200)', borderColor: 'var(--border-strong)' },
   ghost: { background: 'var(--action-ghost-hover)' },
   danger: { filter: 'brightness(.92)' },
+  success: { filter: 'brightness(.92)' },
 }
 
 const tamanos: Record<Size, CSSProperties> = {

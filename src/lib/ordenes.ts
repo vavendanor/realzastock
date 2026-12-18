@@ -184,6 +184,10 @@ export interface FiltrosOrdenes {
   incluirAdicionales: boolean
   /* Día planificado (YYYY-MM-DD) o vacío. */
   planificado: string
+  /* Busca por número de pedido o de mueble. */
+  busqueda: string
+  /* Desde esta fecha (AAAA-MM-DD) se muestran los entregados; los anteriores se ocultan. Vacío = todos. */
+  entregadosDesde: string
 }
 
 export const FILTROS_ORDENES_VACIOS: FiltrosOrdenes = {
@@ -196,13 +200,13 @@ export const FILTROS_ORDENES_VACIOS: FiltrosOrdenes = {
   origen: 'todos',
   incluirAdicionales: false,
   planificado: '',
+  busqueda: '',
+  entregadosDesde: '',
 }
-
-/* Al abrir la Vista general se ven solo los pendientes; fabricados y entregados se piden con el filtro. */
 
 /* Cuántos filtros (sin contar "mostrar adicionales") están puestos. */
 export function filtrosActivos(f: FiltrosOrdenes) {
-  return [f.desde, f.hasta, f.estado !== 'todos' ? f.estado : '', f.comuna, f.modelo, f.tela, f.origen !== 'todos' ? f.origen : '', f.planificado].filter(
+  return [f.desde, f.hasta, f.estado !== 'todos' ? f.estado : '', f.comuna, f.modelo, f.tela, f.origen !== 'todos' ? f.origen : '', f.planificado, f.busqueda.trim()].filter(
     Boolean,
   ).length
 }
@@ -218,6 +222,9 @@ function aplicarFiltros<T>(consultaInicial: T, filtros: FiltrosOrdenes): T {
   /* "Fabricado" incluye lo que quedó "en despacho" de la versión anterior. */
   if (filtros.estado === 'fabricado') consulta = consulta.in('estado', ['fabricado', 'en_despacho'])
   else if (filtros.estado !== 'todos') consulta = consulta.eq('estado', filtros.estado)
+  const texto = filtros.busqueda.replace(/[^0-9A-Za-zÁÉÍÓÚÑáéíóúñ-]/g, '')
+  if (texto) consulta = consulta.or(`pedido_numero.ilike.%${texto}%,numero.ilike.%${texto}%`)
+  if (filtros.entregadosDesde) consulta = consulta.or(`estado.neq.entregado,despachado_en.gte.${filtros.entregadosDesde}T04:00:00Z`)
   if (filtros.planificado) consulta = consulta.eq('planificado_para', filtros.planificado)
   if (filtros.desde) consulta = consulta.gte('fecha_pedido', filtros.desde)
   if (filtros.hasta) consulta = consulta.lte('fecha_pedido', filtros.hasta)
@@ -467,12 +474,34 @@ export interface AvanceDeEstacion {
   c: boolean
   listo_en: string | null
   faltantes: string[]
+  /* Quién marcó cada letra y quién dio "listo" (pasó el mueble a la estación siguiente). */
+  b_por: string | null
+  i_por: string | null
+  a_por: string | null
+  c_por: string | null
+  listo_por: string | null
 }
 
+type NombreRaw = { nombre: string } | { nombre: string }[] | null
+const nombreDe = (u: NombreRaw) => (Array.isArray(u) ? u[0]?.nombre : u?.nombre) ?? null
+
 export async function listarAvance(ordenId: string): Promise<AvanceDeEstacion[]> {
-  const { data, error } = await supabase.from('orden_estaciones').select('estacion,b,i,a,c,listo_en,faltantes').eq('orden_id', ordenId)
+  const { data, error } = await supabase
+    .from('orden_estaciones')
+    .select(
+      'estacion,b,i,a,c,listo_en,faltantes,pb:usuarios!b_por(nombre),pi:usuarios!i_por(nombre),pa:usuarios!a_por(nombre),pc:usuarios!c_por(nombre),pl:usuarios!listo_por(nombre)',
+    )
+    .eq('orden_id', ordenId)
   if (error) throw new Error(error.message)
-  return (data ?? []) as AvanceDeEstacion[]
+  type Fila = Omit<AvanceDeEstacion, 'b_por' | 'i_por' | 'a_por' | 'c_por' | 'listo_por'> & { pb: NombreRaw; pi: NombreRaw; pa: NombreRaw; pc: NombreRaw; pl: NombreRaw }
+  return ((data ?? []) as unknown as Fila[]).map(({ pb, pi, pa, pc, pl, ...f }) => ({
+    ...f,
+    b_por: nombreDe(pb),
+    i_por: nombreDe(pi),
+    a_por: nombreDe(pa),
+    c_por: nombreDe(pc),
+    listo_por: nombreDe(pl),
+  }))
 }
 
 export interface Devolucion {

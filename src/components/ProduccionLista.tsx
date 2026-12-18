@@ -21,7 +21,7 @@ import {
 } from '../lib/ordenes'
 import { faltaColorTela, mencionaPatas, preparadoPorShopify, shopifyDesmarco } from '../lib/avisosOrden'
 import { paginar, POR_PAGINA_INICIAL } from '../lib/paginar'
-import { calcularPlazo, hoyEnChile, inicioDelPlazo, semaforoDelPlazo, type Calendario } from '../lib/diasHabiles'
+import { calcularPlazo, diaDeSemana, sumarDias, hoyEnChile, inicioDelPlazo, semaforoDelPlazo, type Calendario } from '../lib/diasHabiles'
 import { ESTACION_LABEL } from '../lib/estaciones'
 import { leerCalendario } from '../lib/feriados'
 import type { EstadoOrden, OrdenFabricacion } from '../types'
@@ -113,6 +113,9 @@ export function ProduccionLista({ recargaToken }: Props) {
   const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_ORDENES_VACIOS)
   /* Al entrar se ven solo los pendientes, sin filtro puesto. Apenas se toca un filtro o un día, se ven todos los estados. */
   const [soloPendientes, setSoloPendientes] = useState(true)
+  /* Los entregados se muestran solo de esta semana, salvo que se pidan todos. */
+  const [todosEntregados, setTodosEntregados] = useState(false)
+  const lunesSemana = sumarDias(hoyEnChile(), -((diaDeSemana(hoyEnChile()) + 6) % 7))
   const [ordenes, setOrdenes] = useState<OrdenFabricacion[]>([])
   const [limitado, setLimitado] = useState(false)
   const [cargando, setCargando] = useState(true)
@@ -156,7 +159,10 @@ export function ProduccionLista({ recargaToken }: Props) {
     setCargando(true)
     setError(null)
     try {
-      const resultado = await listarOrdenes(soloPendientes ? { ...filtros, estado: 'por_fabricar' } : filtros)
+      const resultado = await listarOrdenes({
+        ...(soloPendientes ? { ...filtros, estado: 'por_fabricar' as const } : filtros),
+        entregadosDesde: todosEntregados || filtros.busqueda.trim() ? '' : lunesSemana,
+      })
       if (numero !== peticion.current) return
       setOrdenes(resultado.ordenes)
       setLimitado(resultado.limitado)
@@ -165,7 +171,7 @@ export function ProduccionLista({ recargaToken }: Props) {
     } finally {
       if (numero === peticion.current) setCargando(false)
     }
-  }, [filtros, soloPendientes, fechasInvertidas])
+  }, [filtros, soloPendientes, todosEntregados, lunesSemana, fechasInvertidas])
 
   const incluirAdicionales = filtros.incluirAdicionales
   const cargarResumen = useCallback(async () => {
@@ -367,6 +373,13 @@ export function ProduccionLista({ recargaToken }: Props) {
       >
         <Input label="Desde" type="date" size={tamano} value={filtros.desde} max={filtros.hasta || undefined} onChange={(e) => cambiarFiltros({ desde: e.target.value })} />
         <Input label="Hasta" type="date" size={tamano} value={filtros.hasta} min={filtros.desde || undefined} onChange={(e) => cambiarFiltros({ hasta: e.target.value })} />
+        <Input
+          label="Buscar por N° de pedido"
+          size={tamano}
+          placeholder="Ej: 1501"
+          value={filtros.busqueda}
+          onChange={(e) => cambiarFiltros({ busqueda: e.target.value })}
+        />
         <Select
           label="Estado"
           size={tamano}
@@ -424,6 +437,14 @@ export function ProduccionLista({ recargaToken }: Props) {
             {a.etiqueta}
           </Button>
         ))}
+        <Checkbox
+          label="Ver todos los entregados (por defecto, solo los de esta semana)"
+          checked={todosEntregados}
+          onChange={(e) => {
+            setTodosEntregados(e.target.checked)
+            setPagina(1)
+          }}
+        />
         <Checkbox
           label="Mostrar adicionales (patas, cojines…)"
           checked={filtros.incluirAdicionales}
