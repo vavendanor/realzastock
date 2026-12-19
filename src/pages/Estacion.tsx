@@ -32,7 +32,6 @@ const plazoPieza = (p: PiezaEstacion, calendario: Calendario) => {
   if (!p.fecha_pedido) return null
   const plazo = calcularPlazo(inicioDelPlazo({ fechaPedido: p.fecha_pedido, plazoDesde: p.plazo_desde }), hoyEnChile(), calendario)
   const tarde = plazo.retraso > 0
-  const aviso = !tarde && plazo.faltantes <= 3
   return (
     <span
       style={{
@@ -40,29 +39,14 @@ const plazoPieza = (p: PiezaEstacion, calendario: Calendario) => {
         borderRadius: 'var(--radius-pill)',
         font: 'var(--fw-bold) 14px/1.3 var(--font-sans)',
         whiteSpace: 'nowrap',
-        background: tarde ? 'var(--state-danger-soft)' : aviso ? 'var(--state-warning-soft)' : 'var(--state-success-soft)',
+        background: tarde ? 'var(--state-danger-soft)' : 'var(--state-success-soft)',
         color: tarde ? 'var(--state-danger)' : 'var(--tinta-700)',
       }}
     >
-      {tarde ? `Atraso ${plazo.retraso} d` : `Día ${plazo.transcurridos}/${plazo.transcurridos + plazo.faltantes}`}
+      {`Día ${plazo.transcurridos}/${plazo.transcurridos - plazo.retraso + plazo.faltantes}`}
     </span>
   )
 }
-
-const etiqueta = (texto: string, tono: 'peligro' | 'neutro') => (
-  <span
-    style={{
-      padding: '2px 10px',
-      borderRadius: 'var(--radius-pill)',
-      font: 'var(--fw-bold) var(--text-body-xs)/1.4 var(--font-sans)',
-      background: tono === 'peligro' ? 'var(--state-danger-soft)' : 'var(--arena-300)',
-      color: tono === 'peligro' ? 'var(--state-danger)' : 'var(--text-muted)',
-      whiteSpace: 'nowrap',
-    }}
-  >
-    {texto}
-  </span>
-)
 
 /* Pantalla del operario, pensada para el celular: solo los muebles de su estación. */
 export function EstacionPagina() {
@@ -187,7 +171,6 @@ export function EstacionPagina() {
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-3)', alignItems: 'center' }}>
               <span className="rh-num" style={{ font: 'var(--fw-bold) 16px/1 var(--font-sans)', color: 'var(--text-muted)' }}>Pedido {p.numero}</span>
               <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                {p.atrasado && etiqueta('De días anteriores', 'peligro')}
                 {plazoPieza(p, calendario)}
               </span>
             </div>

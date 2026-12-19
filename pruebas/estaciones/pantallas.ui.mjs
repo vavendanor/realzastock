@@ -80,7 +80,7 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
 let p = await abrir('operario', '/estacion', 390, 844)
 let s = await texto(p)
 chequeo('operario: ve su estación, el mueble, la comuna y la nota', /Corte/.test(s) && /OSORNO/.test(s) && /Las Condes/.test(s) && /Patas altas/.test(s))
-chequeo('operario: ve dirección, región, días del plazo y avisos de iguales', /Apoquindo 1234/.test(s) && /Región Metropolitana/.test(s) && /Día \d+\/14|Atraso/.test(s) && /Hay 2 más iguales/.test(s) && /1520/.test(s), s.slice(0, 400))
+chequeo('operario: ve dirección, región, días del plazo y avisos de iguales', /Apoquindo 1234/.test(s) && /Región Metropolitana/.test(s) && /Día \d+\/14/.test(s) && /Hay 2 más iguales/.test(s) && /1520/.test(s), s.slice(0, 400))
 chequeo('operario de Corte no ve la tela', !/TELA/i.test(s.split('Pedido 1502')[0]))
 chequeo('operario en celular: sin desborde horizontal', await sinDesborde(p))
 await p.screenshot({ path: `${CAPTURAS}/operario.png` })
