@@ -29,6 +29,7 @@ const dato = (nombre: string, valor: string | null, ancho = false) =>
 
 /* Días hábiles desde el pedido, en una sola etiqueta corta (hoy cuenta). */
 const plazoPieza = (p: PiezaEstacion, calendario: Calendario) => {
+  if (!p.fecha_pedido) return null
   const plazo = calcularPlazo(inicioDelPlazo({ fechaPedido: p.fecha_pedido, plazoDesde: p.plazo_desde }), hoyEnChile(), calendario)
   const tarde = plazo.retraso > 0
   const aviso = !tarde && plazo.faltantes <= 3
