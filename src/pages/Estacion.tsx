@@ -1,11 +1,14 @@
-import { Check, RotateCw, Undo2 } from 'lucide-react'
+import { Check, MapPin, RotateCw, Undo2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Shell } from '../components/layout/Shell'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Dialogo } from '../components/ui/Dialogo'
 import { useAuth } from '../hooks/useAuth'
+import { calcularPlazo, crearCalendario, hoyEnChile, inicioDelPlazo, type Calendario } from '../lib/diasHabiles'
 import { ESTACION_LABEL } from '../lib/estaciones'
+import { leerCalendario } from '../lib/feriados'
+import { formatearFechaPedido } from '../lib/ordenes'
 import { darListo, deshacerListo, LETRAS, letrasFaltantes, listarPiezasDeEstacion, marcarLetra, type Letra, type PiezaEstacion } from '../lib/taller'
 
 /* Cada cuánto se vuelve a pedir la lista, para que aparezca lo que entrega la estación anterior. */
@@ -13,10 +16,37 @@ const REFRESCO_MS = 20000
 
 const mensaje = (err: unknown, porDefecto: string) => (err instanceof Error ? err.message : porDefecto)
 
-const detalle = (p: PiezaEstacion) =>
-  [p.cm, p.color, p.tela, p.orientacion && p.orientacion !== 'ninguna' ? `orientación ${p.orientacion}` : null, p.patas && p.patas !== 'PREDETERMINADAS' ? `patas ${p.patas.toLowerCase()}` : null]
-    .filter(Boolean)
-    .join(' · ')
+const lado = (p: PiezaEstacion) => (p.orientacion && p.orientacion !== 'ninguna' ? p.orientacion : null)
+
+/* Un dato grande y claro: etiqueta chica arriba, valor abajo. */
+const dato = (nombre: string, valor: string | null, ancho = false) =>
+  valor ? (
+    <div style={{ minWidth: 0, gridColumn: ancho ? '1 / -1' : undefined }}>
+      <div style={{ font: 'var(--fw-bold) 11px/1.2 var(--font-sans)', letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--text-muted)' }}>{nombre}</div>
+      <div style={{ font: 'var(--fw-bold) 18px/1.25 var(--font-sans)', color: 'var(--text-strong)', overflowWrap: 'anywhere' }}>{valor}</div>
+    </div>
+  ) : null
+
+/* Días hábiles desde el pedido, en una sola etiqueta corta (hoy cuenta). */
+const plazoPieza = (p: PiezaEstacion, calendario: Calendario) => {
+  const plazo = calcularPlazo(inicioDelPlazo({ fechaPedido: p.fecha_pedido, plazoDesde: p.plazo_desde }), hoyEnChile(), calendario)
+  const tarde = plazo.retraso > 0
+  const aviso = !tarde && plazo.faltantes <= 3
+  return (
+    <span
+      style={{
+        padding: '4px 12px',
+        borderRadius: 'var(--radius-pill)',
+        font: 'var(--fw-bold) 14px/1.3 var(--font-sans)',
+        whiteSpace: 'nowrap',
+        background: tarde ? 'var(--state-danger-soft)' : aviso ? 'var(--state-warning-soft)' : 'var(--state-success-soft)',
+        color: tarde ? 'var(--state-danger)' : 'var(--tinta-700)',
+      }}
+    >
+      {tarde ? `Atraso ${plazo.retraso} d` : `Día ${plazo.transcurridos}/${plazo.transcurridos + plazo.faltantes}`}
+    </span>
+  )
+}
 
 const etiqueta = (texto: string, tono: 'peligro' | 'neutro') => (
   <span
@@ -43,6 +73,7 @@ export function EstacionPagina() {
   const [ocupada, setOcupada] = useState<string | null>(null)
   const [devolviendo, setDevolviendo] = useState<PiezaEstacion | null>(null)
   const [motivo, setMotivo] = useState('')
+  const [calendario, setCalendario] = useState<Calendario>(() => crearCalendario([]))
   /* Mientras hay un cambio en vuelo no se pisa la pantalla con una lista antigua. */
   const enVuelo = useRef(0)
 
@@ -58,6 +89,10 @@ export function EstacionPagina() {
     } finally {
       setCargando(false)
     }
+  }, [])
+
+  useEffect(() => {
+    leerCalendario().then(setCalendario).catch(() => undefined)
   }, [])
 
   useEffect(() => {
@@ -148,18 +183,49 @@ export function EstacionPagina() {
       {pendientes.map((p) => (
         <Card key={p.id} padding="var(--space-4)">
           <div data-pieza={p.numero} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0 }}>
-                <div className="rh-num" style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>Pedido {p.numero}</div>
-                <div style={{ font: 'var(--type-h3)', color: 'var(--text-strong)' }}>{[p.tipo, p.modelo].filter(Boolean).join(' ') || '—'}</div>
-              </div>
-              {p.atrasado && etiqueta('Atrasado', 'peligro')}
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-3)', alignItems: 'center' }}>
+              <span className="rh-num" style={{ font: 'var(--fw-bold) 16px/1 var(--font-sans)', color: 'var(--text-muted)' }}>Pedido {p.numero}</span>
+              <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                {p.atrasado && etiqueta('De días anteriores', 'peligro')}
+                {plazoPieza(p, calendario)}
+              </span>
             </div>
-            <div style={{ font: 'var(--type-body)', color: 'var(--text-body)' }}>{detalle(p) || '—'}</div>
-            <div style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}>Comuna: {p.comuna ?? '—'}</div>
+            <div style={{ font: 'var(--fw-bold) 24px/1.15 var(--font-display)', color: 'var(--text-strong)' }}>{[p.tipo, p.modelo].filter(Boolean).join(' ') || '—'}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--space-3)' }}>
+              {dato('Medida', p.cm)}
+              {dato('Lado', lado(p))}
+              {estacion !== 'corte' && dato('Tela', [p.tela, p.color].filter(Boolean).join(' ') || null)}
+              {dato('Patas', p.patas, true)}
+            </div>
+            <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start', padding: 'var(--space-3)', background: 'var(--arena-100)', borderRadius: 'var(--radius-sm)' }}>
+              <MapPin size={18} style={{ flex: 'none', marginTop: 2, color: 'var(--text-muted)' }} />
+              <div style={{ font: 'var(--type-body)', color: 'var(--text-body)', overflowWrap: 'anywhere' }}>
+                {p.direccion && <div style={{ font: 'var(--fw-bold) 16px/1.3 var(--font-sans)', color: 'var(--text-strong)' }}>{p.direccion}</div>}
+                <div>{[p.comuna, p.region].filter(Boolean).join(', ') || '—'}</div>
+              </div>
+            </div>
             {p.notas && (
-              <div style={{ padding: 'var(--space-3)', background: 'var(--arena-100)', borderRadius: 'var(--radius-sm)', font: 'var(--type-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              <div style={{ padding: 'var(--space-3)', background: 'var(--state-warning-soft)', borderRadius: 'var(--radius-sm)', font: 'var(--type-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                <strong style={{ display: 'block', font: 'var(--fw-bold) 11px/1.2 var(--font-sans)', letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 2 }}>Notas</strong>
                 {p.notas}
+              </div>
+            )}
+            {p.similares && p.similares.length > 0 && (
+              <div data-similares style={{ padding: 'var(--space-3)', background: 'var(--action-accent)', color: '#fff', borderRadius: 'var(--radius-sm)' }}>
+                <div style={{ font: 'var(--fw-bold) 16px/1.3 var(--font-sans)' }}>
+                  Hay {p.similares.length} más {p.similares.length === 1 ? 'igual' : 'iguales'} para cortar
+                </div>
+                <div style={{ font: 'var(--type-caption)', opacity: 0.95, marginBottom: 'var(--space-2)' }}>
+                  {p.modelo} {p.cm}: pasan por Corte otro día o aún sin fecha
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {p.similares.map((s) => (
+                    <span key={s.numero} className="rh-num" style={{ padding: '3px 10px', borderRadius: 999, background: 'rgba(255,255,255,.2)', font: 'var(--fw-bold) 14px/1.3 var(--font-sans)' }}>
+                      {s.numero}
+                      <span style={{ fontWeight: 400 }}> · {s.dia ? formatearFechaPedido(s.dia) : 'sin fecha'}</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-2)' }}>

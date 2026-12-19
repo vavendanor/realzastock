@@ -27,6 +27,14 @@ export interface PiezaEstacion {
   i: boolean
   a: boolean
   c: boolean
+  /* Dirección completa (sin nombre, RUT ni teléfono) y región. */
+  direccion: string | null
+  region: string | null
+  /* Para contar los días hábiles transcurridos. */
+  fecha_pedido: string
+  plazo_desde: string | null
+  /* Solo en Corte: otros muebles de igual modelo y medida que todavía no pasan por Corte. */
+  similares: { numero: string; dia: string | null }[] | null
 }
 
 export const letrasFaltantes = (p: Pick<PiezaEstacion, Letra>) => LETRAS.filter((l) => !p[l]).map((l) => l.toUpperCase())
