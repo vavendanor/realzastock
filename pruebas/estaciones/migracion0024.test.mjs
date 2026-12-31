@@ -17,7 +17,7 @@ await como(U.admin, `select planificar_muebles($1, $2)`, [[b], manana])
 
 const corte = await lista(U.corte)
 const f = corte.find((x) => x.id === a)
-chequeo('Corte ve la dirección y la región', f.direccion === 'Calle Falsa 123' && f.region === 'Metropolitana')
+chequeo('Corte ve la región y ya no la dirección', f.direccion === null && f.region === 'Metropolitana')
 chequeo('la nota censura el nombre, el RUT y el teléfono', /\[nombre\]/.test(f.notas) && !/Persona|Prueba|12\.345|1234 5678/.test(f.notas) && /Patas altas/.test(f.notas), f.notas)
 chequeo('no recibe el nombre del cliente en ningún campo', !JSON.stringify(f).includes('Persona'))
 chequeo('trae fecha de pedido para contar días', Boolean(f.fecha_pedido))

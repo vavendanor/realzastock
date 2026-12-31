@@ -19,7 +19,7 @@ const orden = (n, extra = {}) => ({
   actualizado_en: new Date().toISOString(), pedido_creado_en: new Date().toISOString(), shopify_preparado: false, listo_origen: null, estacion: 'corte', planificado_para: hoy, ...extra,
 })
 const ORDENES = [orden(1), orden(2, { modelo: 'VALDIVIA', comuna: 'Ñuñoa', estacion: null, planificado_para: null }), orden(3, { estado: 'fabricado', listo: true, estacion: null })]
-const pieza = (o, extra = {}) => ({ id: o.id, numero: o.numero, tipo: o.tipo, modelo: o.modelo, orientacion: null, cm: o.cm, color: o.color, tela: o.tela, patas: o.patas, comuna: o.comuna, notas: o.notas_produccion, planificado_para: hoy, atrasado: false, terminado: false, b: false, i: false, a: false, c: false, direccion: 'Av. Apoquindo 1234, depto 56', region: 'Región Metropolitana', fecha_pedido: hoy, plazo_desde: null, similares: null, ...extra })
+const pieza = (o, extra = {}) => ({ id: o.id, numero: o.numero, tipo: o.tipo, modelo: o.modelo, orientacion: null, cm: o.cm, color: o.color, tela: o.tela, patas: o.patas, comuna: o.comuna, notas: o.notas_produccion, planificado_para: hoy, atrasado: false, terminado: false, b: false, i: false, a: false, c: false, direccion: null, region: 'Región Metropolitana', fecha_pedido: hoy, plazo_desde: null, similares: null, ...extra })
 
 const llamadas = []
 function responder(peticion, rol) {
@@ -80,8 +80,8 @@ const sinDesborde = (p) => p.evaluate(() => document.documentElement.scrollWidth
 let p = await abrir('operario', '/estacion', 390, 844)
 let s = await texto(p)
 chequeo('operario: ve su estación, el mueble, la comuna y la nota', /Corte/.test(s) && /OSORNO/.test(s) && /Las Condes/.test(s) && /Patas altas/.test(s))
-chequeo('operario: ve dirección, región, días del plazo y avisos de iguales', /Apoquindo 1234/.test(s) && /Región Metropolitana/.test(s) && /Día \d+\/14/.test(s) && /Hay 2 más iguales/.test(s) && /1520/.test(s), s.slice(0, 400))
-chequeo('operario de Corte no ve la tela', !/TELA/i.test(s.split('Pedido 1502')[0]))
+chequeo('operario: ve comuna, región, días del plazo y avisos de iguales', /Región Metropolitana/.test(s) && /Día \d+\/14/.test(s) && /Hay 2 más iguales/.test(s) && /1520/.test(s), s.slice(0, 400))
+chequeo('operario de Corte ve la tela y no las patas', /\bTELA\b/.test(s) && !/\bPATAS\b/.test(s))
 chequeo('operario en celular: sin desborde horizontal', await sinDesborde(p))
 await p.screenshot({ path: `${CAPTURAS}/operario.png` })
 chequeo('tocar A guarda la marca', (await pulsar(p, 'A del pedido 1501')) && llamadas.some((l) => l.tabla === 'rpc/estacion_marcar' && l.cuerpo.includes('"a"')))

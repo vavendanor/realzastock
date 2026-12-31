@@ -178,14 +178,14 @@ export function EstacionPagina() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 'var(--space-3)' }}>
               {dato('Medida', p.cm)}
               {dato('Lado', lado(p))}
-              {estacion !== 'corte' && dato('Tela', [p.tela, p.color].filter(Boolean).join(' ') || null)}
-              {dato('Patas', p.patas, true)}
+              {dato('Tela', [p.tela, p.color].filter(Boolean).join(' ') || null)}
+              {estacion === 'produccion' && dato('Patas', p.patas, true)}
             </div>
             <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start', padding: 'var(--space-3)', background: 'var(--arena-100)', borderRadius: 'var(--radius-sm)' }}>
               <MapPin size={18} style={{ flex: 'none', marginTop: 2, color: 'var(--text-muted)' }} />
               <div style={{ font: 'var(--type-body)', color: 'var(--text-body)', overflowWrap: 'anywhere' }}>
-                {p.direccion && <div style={{ font: 'var(--fw-bold) 16px/1.3 var(--font-sans)', color: 'var(--text-strong)' }}>{p.direccion}</div>}
-                <div>{[p.comuna, p.region].filter(Boolean).join(', ') || '—'}</div>
+                <div style={{ font: 'var(--fw-bold) 16px/1.3 var(--font-sans)', color: 'var(--text-strong)' }}>{p.comuna ?? '—'}</div>
+                {p.region && <div>{p.region}</div>}
               </div>
             </div>
             {p.notas && (

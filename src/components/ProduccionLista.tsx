@@ -408,13 +408,6 @@ export function ProduccionLista({ recargaToken }: Props) {
           onChange={(e) => cambiarFiltros({ modelo: e.target.value })}
           options={[{ value: '', label: 'Todos' }, ...opciones.modelos]}
         />
-        <Select
-          label="Tela"
-          size={tamano}
-          value={filtros.tela}
-          onChange={(e) => cambiarFiltros({ tela: e.target.value })}
-          options={[{ value: '', label: 'Todas' }, ...opciones.telas]}
-        />
       </div>
 
       {fechasInvertidas && (
@@ -444,11 +437,6 @@ export function ProduccionLista({ recargaToken }: Props) {
             setTodosEntregados(e.target.checked)
             setPagina(1)
           }}
-        />
-        <Checkbox
-          label="Mostrar adicionales (patas, cojines…)"
-          checked={filtros.incluirAdicionales}
-          onChange={(e) => cambiarFiltros({ incluirAdicionales: e.target.checked })}
         />
         <Button
           size="sm"
