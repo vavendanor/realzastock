@@ -466,6 +466,24 @@ export async function contarPlanificados(desde: string, hasta: string): Promise<
   return dias
 }
 
+/* Los muebles de una estación que siguen por fabricar y están planificados hasta `hasta` (incluye los días
+   anteriores a `desde`, que son los atrasados). Para el plan semanal de cada estación. */
+export async function listarPlanEstacion(estacion: Estacion, hasta: string): Promise<OrdenFabricacion[]> {
+  const { data, error } = await supabase
+    .from('ordenes_fabricacion')
+    .select(COLUMNAS_ORDEN)
+    .is('cancelado_en', null)
+    .eq('estado', 'por_fabricar')
+    .eq('estacion', estacion)
+    .not('planificado_para', 'is', null)
+    .lte('planificado_para', hasta)
+    .order('planificado_para', { ascending: true })
+    .order('numero', { ascending: true })
+    .limit(1000)
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as unknown as OrdenRaw[]).map(aplanarOrden)
+}
+
 export interface AvanceDeEstacion {
   estacion: Estacion
   b: boolean

@@ -1,4 +1,4 @@
-import { ClipboardList, Factory, LayoutDashboard, Users, type LucideIcon } from 'lucide-react'
+import { CalendarDays, ClipboardList, Factory, LayoutDashboard, Users, type LucideIcon } from 'lucide-react'
 import { rolTieneAcceso } from '../../lib/modulos'
 import { esApp } from '../../lib/plataforma'
 import type { UserRole } from '../../types'
@@ -34,6 +34,7 @@ export interface NavItem {
 const NAV: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, to: '/', roles: ['administrador'] },
   { id: 'general', label: 'Vista general', etiquetaCorta: 'General', icon: ClipboardList, to: '/pedidos', roles: ['administrador'] },
+  { id: 'planificacion', label: 'Planificación', etiquetaCorta: 'Plan', icon: CalendarDays, to: '/planificacion', roles: ['administrador'] },
   { id: 'estacion', label: 'Mi estación', etiquetaCorta: 'Estación', icon: Factory, to: '/estacion', roles: ['operario'], enApp: true },
   { id: 'usuarios', label: 'Usuarios', icon: Users, to: '/usuarios', roles: ['administrador'] },
 ]

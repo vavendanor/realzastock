@@ -6,6 +6,7 @@ import { Inicio } from './pages/Inicio'
 import { Login } from './pages/Login'
 import { OrdenDetalle } from './pages/OrdenDetalle'
 import { Pedidos } from './pages/Pedidos'
+import { Planificacion } from './pages/Planificacion'
 import { UsuarioNuevo } from './pages/UsuarioNuevo'
 import { Usuarios } from './pages/Usuarios'
 
@@ -31,6 +32,14 @@ function App() {
         element={
           <ProtectedRoute roles={['administrador']}>
             <Pedidos />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/planificacion"
+        element={
+          <ProtectedRoute roles={['administrador']}>
+            <Planificacion />
           </ProtectedRoute>
         }
       />
