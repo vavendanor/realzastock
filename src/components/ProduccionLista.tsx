@@ -395,13 +395,6 @@ export function ProduccionLista({ recargaToken }: Props) {
           options={[{ value: 'todos', label: 'Todos' }, ...ORDEN_ORIGENES.map((o) => ({ value: o, label: ORIGEN_LABEL[o] }))]}
         />
         <Select
-          label="Comuna"
-          size={tamano}
-          value={filtros.comuna}
-          onChange={(e) => cambiarFiltros({ comuna: e.target.value })}
-          options={[{ value: '', label: 'Todas' }, ...opciones.comunas]}
-        />
-        <Select
           label="Modelo"
           size={tamano}
           value={filtros.modelo}
