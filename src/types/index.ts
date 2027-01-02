@@ -1,6 +1,6 @@
 export type UserRole = 'administrador' | 'operario'
 
-export type Estacion = 'corte' | 'costura' | 'produccion'
+export type Estacion = 'corte' | 'costura' | 'produccion' | 'control_calidad' | 'despacho'
 
 export interface Usuario {
   id: string
@@ -21,7 +21,7 @@ export type Etapa = 'b' | 'i' | 'a' | 'c' | 'listo'
 
 /* De dónde vino el pedido en Shopify. "web" es la tienda en línea; todo lo
    demás (pedido de borrador, POS, app móvil...) es un pedido manual. */
-export type OrigenOrden = 'tienda_en_linea' | 'manual_shopify'
+export type OrigenOrden = 'tienda_en_linea' | 'manual_shopify' | 'manual'
 
 /* Una orden = un mueble. Aquí NO hay datos personales del cliente: viven en
    otra tabla (DatosClienteOrden) que solo se pide al abrir el detalle. */

@@ -6,10 +6,11 @@ import { Card } from '../components/ui/Card'
 import { Dialogo } from '../components/ui/Dialogo'
 import { useAuth } from '../hooks/useAuth'
 import { calcularPlazo, crearCalendario, hoyEnChile, inicioDelPlazo, type Calendario } from '../lib/diasHabiles'
-import { ESTACION_LABEL } from '../lib/estaciones'
+import { CASILLAS, ESTACION_LABEL } from '../lib/estaciones'
 import { leerCalendario } from '../lib/feriados'
 import { formatearFechaPedido } from '../lib/ordenes'
-import { darListo, deshacerListo, LETRAS, letrasFaltantes, listarPiezasDeEstacion, marcarLetra, type Letra, type PiezaEstacion } from '../lib/taller'
+import { darListo, deshacerListo, letrasFaltantes, listarPiezasDeEstacion, marcarLetra, type Letra, type PiezaEstacion } from '../lib/taller'
+import { DespachoVista } from './Despacho'
 
 /* Cada cuánto se vuelve a pedir la lista, para que aparezca lo que entrega la estación anterior. */
 const REFRESCO_MS = 20000
@@ -50,6 +51,13 @@ const plazoPieza = (p: PiezaEstacion, calendario: Calendario) => {
 
 /* Pantalla del operario, pensada para el celular: solo los muebles de su estación. */
 export function EstacionPagina() {
+  const { estacion } = useAuth()
+  /* Despacho trabaja con pedidos completos, no con muebles y casillas. */
+  if (estacion === 'despacho') return <DespachoVista />
+  return <EstacionDeTaller />
+}
+
+function EstacionDeTaller() {
   const { estacion } = useAuth()
   const [piezas, setPiezas] = useState<PiezaEstacion[]>([])
   const [cargando, setCargando] = useState(true)
@@ -120,7 +128,7 @@ export function EstacionPagina() {
     setOcupada(null)
   }
 
-  const pulsarListo = (p: PiezaEstacion) => (letrasFaltantes(p).length ? setPorConfirmar(p) : void terminar(p, false))
+  const pulsarListo = (p: PiezaEstacion) => (estacion && letrasFaltantes(p, estacion).length ? setPorConfirmar(p) : void terminar(p, false))
 
   const deshacer = async (p: PiezaEstacion, razon: string) => {
     setDevolviendo(null)
@@ -130,6 +138,7 @@ export function EstacionPagina() {
     setOcupada(null)
   }
 
+  const casillas = estacion ? CASILLAS[estacion] : []
   const pendientes = piezas.filter((p) => !p.terminado)
   const terminadas = piezas.filter((p) => p.terminado)
 
@@ -179,7 +188,7 @@ export function EstacionPagina() {
               {dato('Medida', p.cm)}
               {dato('Lado', lado(p))}
               {dato('Tela', [p.tela, p.color].filter(Boolean).join(' ') || null)}
-              {estacion === 'produccion' && dato('Patas', p.patas, true)}
+              {(estacion === 'produccion' || estacion === 'control_calidad') && dato('Patas', p.patas, true)}
             </div>
             <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-start', padding: 'var(--space-3)', background: 'var(--arena-100)', borderRadius: 'var(--radius-sm)' }}>
               <MapPin size={18} style={{ flex: 'none', marginTop: 2, color: 'var(--text-muted)' }} />
@@ -212,13 +221,13 @@ export function EstacionPagina() {
                 </div>
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 'var(--space-2)' }}>
-              {LETRAS.map((l) => (
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${casillas.length}, 1fr)`, gap: 'var(--space-2)' }}>
+              {casillas.map(({ letra: l, texto }) => (
                 <button
                   key={l}
                   type="button"
                   aria-pressed={p[l]}
-                  aria-label={`${l.toUpperCase()} del pedido ${p.numero}`}
+                  aria-label={`${texto} del pedido ${p.numero}`}
                   disabled={ocupada === p.id}
                   onClick={() => marcar(p, l)}
                   style={{
@@ -226,7 +235,7 @@ export function EstacionPagina() {
                     borderRadius: 'var(--radius-sm)',
                     border: `2px solid ${p[l] ? 'var(--state-success)' : 'var(--border-default)'}`,
                     background: p[l] ? 'var(--state-success-soft)' : 'var(--surface-card)',
-                    font: 'var(--fw-bold) var(--text-body-lg)/1 var(--font-sans)',
+                    font: `var(--fw-bold) ${texto.length > 1 ? '15px' : 'var(--text-body-lg)'}/1 var(--font-sans)`,
                     color: 'var(--text-strong)',
                     cursor: 'pointer',
                     display: 'flex',
@@ -235,7 +244,7 @@ export function EstacionPagina() {
                     gap: 4,
                   }}
                 >
-                  {l.toUpperCase()}
+                  {texto}
                   {p[l] && <Check size={16} />}
                 </button>
               ))}
@@ -310,7 +319,7 @@ export function EstacionPagina() {
 
       {porConfirmar && (
         <Dialogo
-          titulo="Faltan letras por marcar"
+          titulo={estacion === 'control_calidad' ? 'Faltan casillas por marcar' : 'Faltan letras por marcar'}
           alCancelar={() => setPorConfirmar(null)}
           acciones={
             <>
@@ -323,7 +332,7 @@ export function EstacionPagina() {
             </>
           }
         >
-          Te falta marcar <strong>{letrasFaltantes(porConfirmar).join(', ')}</strong> del pedido {porConfirmar.numero}. ¿Seguro que quieres ponerlo listo?
+          Te falta marcar <strong>{estacion ? letrasFaltantes(porConfirmar, estacion).join(', ') : ''}</strong> del pedido {porConfirmar.numero}. ¿Seguro que quieres ponerlo listo?
         </Dialogo>
       )}
     </Shell>

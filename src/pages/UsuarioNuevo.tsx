@@ -8,7 +8,7 @@ import { Card } from '../components/ui/Card'
 import { Input } from '../components/ui/Input'
 import { Select } from '../components/ui/Select'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
-import { crearUsuario, opcionesDeEstacion, opcionesDeRol } from '../lib/usuarios'
+import { crearUsuario, opcionesDeEstacionDeCuenta, opcionesDeRol } from '../lib/usuarios'
 import type { Estacion, UserRole } from '../types'
 
 export function UsuarioNuevo() {
@@ -101,7 +101,7 @@ export function UsuarioNuevo() {
                 size={esEscritorio ? 'md' : 'touch'}
                 value={estacion}
                 onChange={(e) => setEstacion(e.target.value as Estacion)}
-                options={opcionesDeEstacion()}
+                options={opcionesDeEstacionDeCuenta()}
               />
             )}
           </div>

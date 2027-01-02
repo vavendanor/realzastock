@@ -1,9 +1,9 @@
 import { CalendarPlus, FileSpreadsheet } from 'lucide-react'
 import { useState } from 'react'
 import { hoyEnChile } from '../lib/diasHabiles'
-import { ESTACION_LABEL } from '../lib/estaciones'
+import { ESTACION_LABEL, posicionDeEstacion } from '../lib/estaciones'
 import { exportarPlan } from '../lib/excelPlan'
-import { moverAEstacion, planificarMuebles } from '../lib/ordenes'
+import { planificarEnEstacion, planificarMuebles } from '../lib/ordenes'
 import { opcionesDeEstacion } from '../lib/usuarios'
 import type { Estacion, OrdenFabricacion } from '../types'
 import { Button } from './ui/Button'
@@ -31,14 +31,13 @@ export function BarraPlan({ elegidas, filtradas, alElegirFiltradas, alLimpiar, a
   const [error, setError] = useState<string | null>(null)
   const [confirmarMover, setConfirmarMover] = useState(false)
   const ids = elegidas.map((o) => o.id)
-  /* Los que hay que cambiar de estación: los que ya están en otra (los nuevos parten en Corte). */
-  const aMover = estacion ? elegidas.filter((o) => (o.estacion ?? 'corte') !== estacion) : []
-  const conMarcas = aMover.filter((o) => o.estacion !== null)
+  /* Los que ya pasaron de la estación elegida: vuelven a ella y se borran sus marcas. */
+  const conMarcas = estacion ? elegidas.filter((o) => o.estacion !== null && posicionDeEstacion(o.estacion) > posicionDeEstacion(estacion)) : []
 
   const planificar = () =>
     hacer(async () => {
-      await planificarMuebles(ids, fecha)
-      if (estacion && aMover.length) await moverAEstacion(aMover.map((o) => o.id), estacion)
+      if (estacion) await planificarEnEstacion(elegidas, estacion, fecha)
+      else await planificarMuebles(ids, fecha)
     })
 
   const hacer = async (accion: () => Promise<void>, cambia = true) => {
@@ -72,7 +71,7 @@ export function BarraPlan({ elegidas, filtradas, alElegirFiltradas, alLimpiar, a
               size="sm"
               value={estacion}
               onChange={(e) => setEstacion(e.target.value as Estacion | '')}
-              options={[{ value: '', label: 'La misma' }, ...opcionesDeEstacion()]}
+              options={[{ value: '', label: 'La que tiene' }, ...opcionesDeEstacion()]}
             />
             <Button
               size="sm"
@@ -121,7 +120,7 @@ export function BarraPlan({ elegidas, filtradas, alElegirFiltradas, alLimpiar, a
             </>
           }
         >
-          {conMarcas.length} {conMarcas.length === 1 ? 'mueble ya está' : 'muebles ya están'} en otra estación y {conMarcas.length === 1 ? 'pasará' : 'pasarán'} a {ESTACION_LABEL[estacion]}. Se borran las marcas de esa estación y de las siguientes.
+          {conMarcas.length} {conMarcas.length === 1 ? 'mueble ya está' : 'muebles ya están'} en una estación más adelante y {conMarcas.length === 1 ? 'volverá' : 'volverán'} a {ESTACION_LABEL[estacion]}. Se borran las marcas de esa estación y de las siguientes.
         </Dialogo>
       )}
     </Card>

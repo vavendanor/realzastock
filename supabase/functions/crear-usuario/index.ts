@@ -56,7 +56,7 @@ interface Payload {
   password: string
   nombre: string
   rol: 'administrador' | 'operario'
-  estacion?: 'corte' | 'costura' | 'produccion' | null
+  estacion?: 'corte' | 'costura' | 'produccion' | 'control_calidad' | 'despacho' | null
 }
 
 Deno.serve(async (req) => {
@@ -134,7 +134,7 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Rol inválido.' }, 400)
     }
 
-    if (rol === 'operario' && !['corte', 'costura', 'produccion'].includes(estacion ?? '')) {
+    if (rol === 'operario' && !['corte', 'costura', 'produccion', 'control_calidad', 'despacho'].includes(estacion ?? '')) {
       return jsonResponse({ error: 'Elige la estación del operario.' }, 400)
     }
 

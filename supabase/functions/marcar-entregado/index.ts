@@ -5,11 +5,13 @@
 // pedido completo y solo después lo cambia en la app.
 //
 // Reglas:
-//   - Solo un administrador con sesión.
+//   - Solo un administrador, o un operario de la estación Despacho, con sesión.
 //   - Todos los muebles del pedido deben estar fabricados.
 //   - El pedido debe estar preparado en Shopify (la app no lo prepara).
 //   - El retiro en tienda no se marca desde la app.
 //   - Si Shopify rechaza el cambio, en la app no cambia nada.
+//   - Un pedido manual (id "MANUAL-...", una devolución que se arregló) nunca se toca en Shopify:
+//     solo se marca en la app.
 //
 // Secretos: SHOPIFY_SHOP y SHOPIFY_ENTREGA_TOKEN (token de la Admin API con
 // read_orders y write_fulfillments). Se usa un token aparte del de la
@@ -44,7 +46,7 @@ export interface PiezaDePedido {
 
 export interface Entrega {
   env: (nombre: string) => string | undefined
-  /* El id del usuario si es administrador; null si no tiene sesión válida o no lo es. */
+  /* El id del usuario si es administrador u operario de Despacho; null si no tiene sesión válida o no lo es. */
   administrador: (token: string) => Promise<string | null>
   piezas: (shopifyOrderId: string) => Promise<PiezaDePedido[]>
   shopify: (query: string, variables: Record<string, unknown>) => Promise<any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -74,12 +76,19 @@ const MARCAR = `mutation Entregado($evento: FulfillmentEventInput!) {
   }
 }`
 
+const ES_MANUAL = /^MANUAL-[0-9a-f-]{36}$/
+
 export async function entregar(shopifyOrderId: string, usuario: string, d: Entrega): Promise<void> {
   const piezas = (await d.piezas(shopifyOrderId)).filter((p) => p.cancelado_en === null && (!p.es_adicional || p.tipo === 'COJÍN'))
   if (piezas.length === 0) throw new ErrorEntrega('No se encontró el pedido.', 404)
   if (piezas.some((p) => p.estado === 'por_fabricar')) throw new ErrorEntrega('El pedido tiene muebles sin fabricar.')
   if (piezas.every((p) => p.estado === 'entregado')) return
   if (piezas.some((p) => /^RETIRO/i.test(p.comuna ?? ''))) throw new ErrorEntrega('El retiro en tienda todavía se marca directo en Shopify.')
+
+  if (ES_MANUAL.test(shopifyOrderId)) {
+    await d.guardar(shopifyOrderId, usuario)
+    return
+  }
 
   const pedido = (await d.shopify(CONSULTA_PEDIDO, { id: shopifyOrderId }))?.order
   if (!pedido) throw new ErrorEntrega('Shopify no encontró el pedido.', 404)
@@ -112,11 +121,11 @@ export async function manejar(req: Request, d: Entrega): Promise<Response> {
   try {
     const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '')
     const usuario = token ? await d.administrador(token) : null
-    if (!usuario) return responder({ error: 'Solo un administrador puede marcar pedidos como entregados.' }, 403)
+    if (!usuario) return responder({ error: 'Solo un administrador o el operario de Despacho puede marcar pedidos como entregados.' }, 403)
 
     const cuerpo = (await req.json().catch(() => null)) as { shopify_order_id?: unknown } | null
     const id = cuerpo?.shopify_order_id
-    if (typeof id !== 'string' || !/^gid:\/\/shopify\/Order\/\d+$/.test(id)) return responder({ error: 'Pedido inválido.' }, 400)
+    if (typeof id !== 'string' || !(/^gid:\/\/shopify\/Order\/\d+$/.test(id) || ES_MANUAL.test(id))) return responder({ error: 'Pedido inválido.' }, 400)
 
     await entregar(id, usuario, d)
     console.log(JSON.stringify({ evento: 'marcar-entregado', pedido: id, ok: true }))
@@ -146,8 +155,8 @@ if (typeof Deno !== 'undefined') {
         const cliente = createClient(url, anonKey, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } })
         const { data, error } = await cliente.auth.getUser(token)
         if (error || !data.user) return null
-        const { data: fila } = await cliente.from('usuarios').select('rol').eq('id', data.user.id).single()
-        return fila?.rol === 'administrador' ? data.user.id : null
+        const { data: fila } = await cliente.from('usuarios').select('rol, estacion').eq('id', data.user.id).single()
+        return fila?.rol === 'administrador' || (fila?.rol === 'operario' && fila?.estacion === 'despacho') ? data.user.id : null
       },
       piezas: async (id) => {
         const { data, error } = await admin.from('ordenes_fabricacion').select('estado, comuna, es_adicional, tipo, cancelado_en').eq('shopify_order_id', id)

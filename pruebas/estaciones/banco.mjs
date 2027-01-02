@@ -10,6 +10,8 @@ export const U = {
   costura: '00000000-0000-0000-0000-0000000000c2',
   produccion: '00000000-0000-0000-0000-0000000000c3',
   sinEstacion: '00000000-0000-0000-0000-0000000000c4',
+  calidad: '00000000-0000-0000-0000-0000000000c5',
+  despacho: '00000000-0000-0000-0000-0000000000c6',
 }
 
 export function contador() {
@@ -38,7 +40,9 @@ export async function banco() {
   await db.exec(`update usuarios set rol = 'administrador' where id = '${U.admin}';
     update usuarios set estacion = 'corte' where id = '${U.corte}';
     update usuarios set estacion = 'costura' where id = '${U.costura}';
-    update usuarios set estacion = 'produccion' where id = '${U.produccion}';`)
+    update usuarios set estacion = 'produccion' where id = '${U.produccion}';
+    update usuarios set estacion = 'control_calidad' where id = '${U.calidad}';
+    update usuarios set estacion = 'despacho' where id = '${U.despacho}';`)
 
   const q = async (sql, args) => (await db.query(sql, args)).rows
   /* Ejecuta como un usuario de la app, como "sync" (service_role) o como "anon". */

@@ -1,4 +1,5 @@
 import type { CambioDeLote } from './cambiosPendientes'
+import { posicionDeEstacion } from './estaciones'
 import type { DatosClienteOrden, Estacion, EstadoOrden, Etapa, OrdenFabricacion, OrigenOrden } from '../types'
 import { ESTADO_ORDEN_LABEL, ORDEN_ESTADOS_ORDEN, ORDEN_ORIGENES, ORIGEN_LABEL } from './etiquetas'
 import { supabase } from './supabaseClient'
@@ -466,22 +467,65 @@ export async function contarPlanificados(desde: string, hasta: string): Promise<
   return dias
 }
 
-/* Los muebles de una estación que siguen por fabricar y están planificados hasta `hasta` (incluye los días
-   anteriores a `desde`, que son los atrasados). Para el plan semanal de cada estación. */
+/* Plan del día de una estación concreta sin mover el mueble (corte lunes, costura martes...).
+   Con fecha null se quita del plan de esa estación. */
+export async function planificarEstacion(ids: string[], estacion: Estacion, fecha: string | null): Promise<void> {
+  const { error } = await supabase.rpc('planificar_estacion', { p_orden_ids: ids, p_estacion: estacion, p_fecha: fecha })
+  if (error) throw new Error(error.message)
+}
+
+/* Pone los muebles en el día de una estación. Los que ya pasaron de esa estación vuelven a ella (se borran las
+   marcas de esa estación y de las siguientes); los demás solo quedan planificados. */
+export async function planificarEnEstacion(ordenes: Pick<OrdenFabricacion, 'id' | 'estacion'>[], estacion: Estacion, fecha: string): Promise<void> {
+  const ya = ordenes.filter((o) => o.estacion !== null && posicionDeEstacion(o.estacion) > posicionDeEstacion(estacion))
+  if (ya.length) await moverAEstacion(ya.map((o) => o.id), estacion)
+  await planificarEstacion(ordenes.map((o) => o.id), estacion, fecha)
+}
+
+/* Los muebles que tienen plan en una estación, siguen por fabricar y todavía no la pasan, con el día planificado
+   en ESA estación (hasta `hasta`; lo anterior a la semana son los atrasados). */
 export async function listarPlanEstacion(estacion: Estacion, hasta: string): Promise<OrdenFabricacion[]> {
   const { data, error } = await supabase
-    .from('ordenes_fabricacion')
-    .select(COLUMNAS_ORDEN)
-    .is('cancelado_en', null)
-    .eq('estado', 'por_fabricar')
+    .from('orden_plan')
+    .select(`dia,ordenes_fabricacion!inner(${COLUMNAS_ORDEN})`)
     .eq('estacion', estacion)
-    .not('planificado_para', 'is', null)
-    .lte('planificado_para', hasta)
-    .order('planificado_para', { ascending: true })
-    .order('numero', { ascending: true })
+    .lte('dia', hasta)
+    .is('ordenes_fabricacion.cancelado_en', null)
+    .eq('ordenes_fabricacion.estado', 'por_fabricar')
+    .order('dia', { ascending: true })
     .limit(1000)
   if (error) throw new Error(error.message)
-  return ((data ?? []) as unknown as OrdenRaw[]).map(aplanarOrden)
+  type Fila = { dia: string; ordenes_fabricacion: OrdenRaw | OrdenRaw[] }
+  return ((data ?? []) as unknown as Fila[])
+    .map((f) => ({ dia: f.dia, o: Array.isArray(f.ordenes_fabricacion) ? f.ordenes_fabricacion[0] : f.ordenes_fabricacion }))
+    .filter((f) => f.o && (f.o.estacion === null || f.o.estacion === undefined || posicionDeEstacion(f.o.estacion) <= posicionDeEstacion(estacion)))
+    .map((f) => aplanarOrden({ ...f.o, planificado_para: f.dia }))
+    .sort((x, y) => (x.planificadoPara ?? '').localeCompare(y.planificadoPara ?? '') || x.numero.localeCompare(y.numero))
+}
+
+/* Crear un pedido manual (una devolución que se arregla y repasa las estaciones). Nunca escribe en Shopify.
+   `origen` es un mueble existente que se copia (opcional); `datos` pisa lo copiado. */
+export interface DatosPedidoManual {
+  numero_original?: string
+  tipo?: string
+  modelo?: string
+  orientacion?: string
+  cm?: string
+  color?: string
+  tela?: string
+  patas?: string
+  comuna?: string
+  region?: string
+  cliente?: string
+  telefono?: string
+  direccion?: string
+}
+
+export async function crearPedidoManual(origen: string | null, datos: DatosPedidoManual, estacion: Estacion, dia: string, motivo: string): Promise<string> {
+  const limpio = Object.fromEntries(Object.entries(datos).filter(([, v]) => typeof v === 'string' && v.trim() !== ''))
+  const { data, error } = await supabase.rpc('crear_orden_manual', { p_origen: origen, p_datos: limpio, p_estacion: estacion, p_dia: dia, p_motivo: motivo })
+  if (error) throw new Error(error.message)
+  return data as string
 }
 
 export interface AvanceDeEstacion {

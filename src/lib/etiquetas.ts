@@ -7,9 +7,10 @@ import type { EstadoOrden, OrigenOrden } from '../types'
 export const ORIGEN_LABEL: Record<OrigenOrden, string> = {
   tienda_en_linea: 'Tienda en línea',
   manual_shopify: 'Preliminares',
+  manual: 'Manual',
 }
 
-export const ORDEN_ORIGENES: OrigenOrden[] = ['tienda_en_linea', 'manual_shopify']
+export const ORDEN_ORIGENES: OrigenOrden[] = ['tienda_en_linea', 'manual_shopify', 'manual']
 
 export const ESTADO_ORDEN_LABEL: Record<EstadoOrden, string> = {
   por_fabricar: 'Pendiente',

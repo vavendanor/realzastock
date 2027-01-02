@@ -9,7 +9,7 @@ import { IconButton } from '../components/ui/IconButton'
 import { Select } from '../components/ui/Select'
 import { useAuth } from '../hooks/useAuth'
 import { useEsEscritorio } from '../hooks/useMediaQuery'
-import { actualizarUsuario, listarUsuarios, opcionesDeEstacion, opcionesDeRol } from '../lib/usuarios'
+import { actualizarUsuario, listarUsuarios, opcionesDeEstacionDeCuenta, opcionesDeRol } from '../lib/usuarios'
 import type { Estacion, Usuario, UserRole } from '../types'
 
 function formatearFecha(iso: string) {
@@ -85,7 +85,7 @@ export function Usuarios() {
         value={usuario.estacion ?? ''}
         disabled={guardandoId === usuario.id}
         onChange={(e) => void cambiar(usuario, { estacion: e.target.value as Estacion })}
-        options={[...(usuario.estacion ? [] : [{ value: '', label: 'Sin estación' }]), ...opcionesDeEstacion()]}
+        options={[...(usuario.estacion ? [] : [{ value: '', label: 'Sin estación' }]), ...opcionesDeEstacionDeCuenta()]}
         wrapperStyle={{ width: esEscritorio ? 160 : '100%' }}
       />
     ) : null

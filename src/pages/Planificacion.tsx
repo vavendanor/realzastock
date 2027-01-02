@@ -6,14 +6,14 @@ import { Card } from '../components/ui/Card'
 import { Dialogo } from '../components/ui/Dialogo'
 import { Input } from '../components/ui/Input'
 import { diaDeSemana, hoyEnChile, sumarDias } from '../lib/diasHabiles'
-import { ESTACION_LABEL, ESTACIONES } from '../lib/estaciones'
+import { ESTACION_LABEL, ESTACIONES, posicionDeEstacion } from '../lib/estaciones'
 import {
   FILTROS_ORDENES_VACIOS,
   formatearFechaPedido,
   listarOrdenes,
   listarPlanEstacion,
-  moverAEstacion,
-  planificarMuebles,
+  planificarEnEstacion,
+  planificarEstacion,
 } from '../lib/ordenes'
 import type { Estacion, OrdenFabricacion } from '../types'
 
@@ -23,7 +23,8 @@ const mensaje = (err: unknown) => (err instanceof Error ? err.message : 'No se p
 const resumen = (o: OrdenFabricacion) => [o.modelo, o.cm, o.tela].filter(Boolean).join(' · ') || '—'
 
 /* Plan semanal de cada estación. El administrador ve una semana por estación y puede añadir muebles a un día
-   desde aquí o desde la Vista general. Un mueble está en una sola estación a la vez. */
+   desde aquí o desde la Vista general. Cada estación tiene su propio día para el mismo mueble (corte el lunes,
+   costura el martes...). Un mueble está en una sola estación a la vez. */
 export function Planificacion() {
   const hoy = hoyEnChile()
   const [estacion, setEstacion] = useState<Estacion>('corte')
@@ -76,7 +77,7 @@ export function Planificacion() {
           <select
             aria-label={`Cambiar el día de ${o.numero}`}
             value=""
-            onChange={(e) => e.target.value && void cambiar(() => planificarMuebles([o.id], e.target.value))}
+            onChange={(e) => e.target.value && void cambiar(() => planificarEstacion([o.id], estacion, e.target.value))}
             style={{ marginTop: 4, font: 'var(--type-caption)', padding: '2px 4px', border: '1px solid var(--border-default)', borderRadius: 'var(--radius-sm)', background: 'var(--surface-card)' }}
           >
             <option value="">Cambiar día…</option>
@@ -90,7 +91,7 @@ export function Planificacion() {
         type="button"
         aria-label={`Quitar ${o.numero} del plan`}
         title="Quitar del plan"
-        onClick={() => void cambiar(() => planificarMuebles([o.id], null))}
+        onClick={() => void cambiar(() => planificarEstacion([o.id], estacion, null))}
         style={{ border: 0, background: 'none', cursor: 'pointer', color: 'var(--text-muted)', padding: 4 }}
       >
         <X size={16} />
@@ -224,15 +225,14 @@ function DialogoAnadir({ estacion, fecha, yaEnElDia, alCerrar, alAnadir }: { est
       return n
     })
 
-  const cambiaEstacion = [...elegidas.values()].filter((o) => (o.estacion ?? 'corte') !== estacion)
+  /* Los que ya pasaron de esta estación: vuelven a ella y se borran sus marcas. */
+  const cambiaEstacion = [...elegidas.values()].filter((o) => o.estacion !== null && posicionDeEstacion(o.estacion) > posicionDeEstacion(estacion))
 
   const confirmar = async () => {
     setOcupado(true)
     setError(null)
     try {
-      const ids = [...elegidas.keys()]
-      await planificarMuebles(ids, fecha)
-      if (cambiaEstacion.length) await moverAEstacion(cambiaEstacion.map((o) => o.id), estacion)
+      await planificarEnEstacion([...elegidas.values()], estacion, fecha)
       alAnadir()
     } catch (err) {
       setError(mensaje(err))
@@ -264,7 +264,7 @@ function DialogoAnadir({ estacion, fecha, yaEnElDia, alCerrar, alAnadir }: { est
             <span style={{ minWidth: 0 }}>
               <span className="rh-num" style={{ font: 'var(--type-body-strong)' }}>{o.numero}</span>
               <span style={{ display: 'block', font: 'var(--type-caption)', color: 'var(--text-muted)' }}>
-                {resumen(o)} · {o.estacion && o.planificadoPara ? `${ESTACION_LABEL[o.estacion]} ${formatearFechaPedido(o.planificadoPara).slice(0, 5)}` : 'sin planificar'}
+                {resumen(o)} · {o.estacion && o.planificadoPara ? `ahora en ${ESTACION_LABEL[o.estacion]} ${formatearFechaPedido(o.planificadoPara).slice(0, 5)}` : 'sin planificar'}
               </span>
             </span>
           </label>
@@ -273,7 +273,7 @@ function DialogoAnadir({ estacion, fecha, yaEnElDia, alCerrar, alAnadir }: { est
       </div>
       {cambiaEstacion.length > 0 && (
         <p style={{ font: 'var(--type-caption)', color: 'var(--text-muted)', marginTop: 'var(--space-3)' }}>
-          {cambiaEstacion.length} {cambiaEstacion.length === 1 ? 'mueble pasa' : 'muebles pasan'} a {ESTACION_LABEL[estacion]}: se borran las marcas de esa estación y de las siguientes.
+          {cambiaEstacion.length} {cambiaEstacion.length === 1 ? 'mueble vuelve' : 'muebles vuelven'} a {ESTACION_LABEL[estacion]}: se borran las marcas de esa estación y de las siguientes.
         </p>
       )}
       {error && <p role="alert" style={{ font: 'var(--type-body)', color: 'var(--state-danger)', marginTop: 'var(--space-3)' }}>{error}</p>}

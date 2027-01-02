@@ -22,7 +22,8 @@ const ORDENES = [orden(1), orden(2, { modelo: 'VALDIVIA', comuna: 'Ñuñoa', est
 const pieza = (o, extra = {}) => ({ id: o.id, numero: o.numero, tipo: o.tipo, modelo: o.modelo, orientacion: null, cm: o.cm, color: o.color, tela: o.tela, patas: o.patas, comuna: o.comuna, notas: o.notas_produccion, planificado_para: hoy, atrasado: false, terminado: false, b: false, i: false, a: false, c: false, direccion: null, region: 'Región Metropolitana', fecha_pedido: hoy, plazo_desde: null, similares: null, ...extra })
 
 const llamadas = []
-function responder(peticion, rol) {
+function responder(peticion, rolCompleto) {
+  const [rol, estacionDeCuenta = 'corte'] = rolCompleto.split(':')
   const url = new URL(peticion.url())
   const json = (cuerpo, extra = {}) => peticion.respond({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', ...extra }, body: JSON.stringify(cuerpo) })
   if (peticion.method() === 'OPTIONS') return peticion.respond({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
@@ -30,10 +31,12 @@ function responder(peticion, rol) {
   llamadas.push({ tabla, cuerpo: peticion.postData(), busqueda: url.search })
   if (url.pathname.startsWith('/auth/')) return json({ id: 'u', email: 'a@x.cl' })
   if (tabla === 'usuarios') {
-    const fila = { rol, estacion: rol === 'operario' ? 'corte' : null }
+    const fila = { rol, estacion: rol === 'operario' ? estacionDeCuenta : null }
     return json(peticion.headers().accept?.includes('object') ? fila : [{ id: 'u', nombre: 'Prueba', email: 'a@x.cl', creado_en: new Date().toISOString(), ...fila }])
   }
   if (tabla === 'rpc/estacion_piezas') return json([pieza(ORDENES[0], { b: true, atrasado: true, similares: [{ numero: '1520', dia: null }, { numero: '1533', dia: hoy }] }), pieza(ORDENES[1]), pieza(ORDENES[2], { terminado: true })])
+  if (tabla === 'rpc/despacho_pedidos') return json([{ shopify_order_id: 'gid://shopify/Order/77', pedido_numero: '1577', cliente: 'Ana Pérez', telefono: '+56 9 1111 2222', direccion: 'Av. Siempre Viva 742', comuna: 'Providencia', region: 'Región Metropolitana', notas: null, muebles: [{ numero: '1577-1', tipo: 'SOFÁ', modelo: 'OSORNO', cm: '170 cm', orientacion: null, tela: 'LINO', patas: 'PREDETERMINADAS', estado: 'fabricado' }, { numero: '1577-2', tipo: 'POLTRONA', modelo: 'OSORNO', cm: null, orientacion: null, tela: 'LINO', patas: 'PREDETERMINADAS', estado: 'fabricado' }] }])
+  if (tabla === 'rpc/crear_orden_manual') return json('00000000-0000-0000-0000-0000000000ff')
   if (tabla.startsWith('rpc/')) return json(null)
   if (tabla === 'ordenes_fabricacion') {
     if (peticion.method() === 'HEAD') return peticion.respond({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'content-range', 'content-range': '0-0/3' } })
@@ -119,11 +122,36 @@ await p.click('input[aria-label="Elegir el mueble 1502"]')
 await pulsar(p, 'Planificar')
 chequeo('planificar envía los muebles elegidos', llamadas.some((l) => l.tabla === 'rpc/planificar_muebles' && l.cuerpo.includes('000000000002')))
 
+p = await abrir('operario:control_calidad', '/estacion', 390, 844)
+s = await texto(p)
+chequeo('calidad: casillas Probado, Embalado y Etiquetado (sin B I A C)', /Probado/.test(s) && /Embalado/.test(s) && /Etiquetado/.test(s) && !(await p.evaluate(() => [...document.querySelectorAll('button')].some((b) => /^[BIAC] del pedido/.test(b.getAttribute('aria-label') ?? '')))))
+chequeo('calidad: título de la estación', /Control de calidad/.test(s))
+await p.screenshot({ path: `${CAPTURAS}/calidad.png` })
+
+p = await abrir('operario:despacho', '/estacion', 390, 844)
+s = await texto(p)
+chequeo('despacho: ve nombre, teléfono y dirección completa del cliente', /Ana Pérez/.test(s) && /\+56 9 1111 2222/.test(s) && /Av\. Siempre Viva 742/.test(s), s.slice(0, 300))
+chequeo('despacho: lista los muebles del pedido y tiene el botón verde Entregado', /1577-1/.test(s) && /1577-2/.test(s) && (await p.evaluate(() => [...document.querySelectorAll('button')].some((b) => b.innerText.trim() === 'Entregado'))))
+chequeo('despacho: sin desborde horizontal en celular', await sinDesborde(p))
+await p.screenshot({ path: `${CAPTURAS}/despacho.png` })
+
+p = await abrir('administrador', '/pedidos', 1366, 900)
+chequeo('vista general: botón Nuevo pedido manual abre el formulario', (await pulsar(p, 'Nuevo pedido manual')) && /Parte en la estación/.test(await texto(p)) && /Motivo/.test(await texto(p)))
+await p.type('input[placeholder="Ej: 1501"]:last-of-type', '1501').catch(() => undefined)
+await p.evaluate(() => { const i = [...document.querySelectorAll('input')].find((x) => x.closest('label')?.innerText.includes('N° del pedido original')); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '1501'); i.dispatchEvent(new Event('input', { bubbles: true })) })
+await p.evaluate(() => { const sel = [...document.querySelectorAll('select')].find((x) => x.closest('label')?.innerText.startsWith('Tipo')); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(sel, 'SOFÁ'); sel.dispatchEvent(new Event('change', { bubbles: true })) })
+await p.evaluate(() => { const t = document.querySelector('textarea[aria-label="Motivo del pedido manual"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, 'Costura suelta'); t.dispatchEvent(new Event('input', { bubbles: true })) })
+await p.screenshot({ path: `${CAPTURAS}/pedido-manual.png` })
+await pulsar(p, 'Crear pedido')
+chequeo('pedido manual: envía a crear_orden_manual con motivo y estación', llamadas.some((l) => l.tabla === 'rpc/crear_orden_manual' && l.cuerpo.includes('Costura suelta') && l.cuerpo.includes('"p_estacion":"corte"')))
+
 p = await abrir('administrador', '/planificacion', 1366, 900)
 s = await texto(p)
 chequeo('planificación: una semana por estación con sus días y botón Añadir', /Semana de Corte/.test(s) && /Lunes/.test(s) && /Sábado/.test(s) && (await p.$$eval('[data-dia]', (x) => x.length)) === 6)
 await p.screenshot({ path: `${CAPTURAS}/planificacion.png` })
 chequeo('planificación: se cambia de estación', (await pulsar(p, 'Costura')) && /Semana de Costura/.test(await texto(p)))
+chequeo('planificación: también están Control de calidad (y no Despacho)', (await pulsar(p, 'Control de calidad')) && /Semana de Control de calidad/.test(await texto(p)) && !(await p.evaluate(() => [...document.querySelectorAll('[role=tab]')].some((b) => b.innerText.trim() === 'Despacho'))))
+await pulsar(p, 'Costura')
 chequeo('planificación: Añadir abre la lista de muebles por fabricar', (await p.evaluate(() => { const b = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('Añadir a') && !b.disabled); b?.click(); return Boolean(b) })) && (await new Promise((r) => setTimeout(r, 600), 0) ?? true) && /Buscar por N° de pedido/.test(await texto(p)))
 await p.screenshot({ path: `${CAPTURAS}/planificacion-anadir.png` })
 

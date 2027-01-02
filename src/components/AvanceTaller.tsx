@@ -1,7 +1,7 @@
 import { PackageCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { marcarEntregado } from '../lib/entrega'
-import { ESTACION_LABEL, ESTACIONES } from '../lib/estaciones'
+import { CASILLAS, ESTACION_LABEL, ESTACIONES } from '../lib/estaciones'
 import { formatearFechaPedido, listarAvance, listarDevoluciones, moverAEstacion, type AvanceDeEstacion, type Devolucion } from '../lib/ordenes'
 import { opcionesDeEstacion } from '../lib/usuarios'
 import type { Estacion, OrdenFabricacion } from '../types'
@@ -16,7 +16,6 @@ interface Props {
   alCambiar: () => void
 }
 
-const LETRAS = ['b', 'i', 'a', 'c'] as const
 const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'short', timeStyle: 'short' })
 const esPieza = (o: OrdenFabricacion) => !o.esAdicional || o.tipo === 'COJÍN'
 
@@ -72,9 +71,9 @@ export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
         return (
           <div key={e} data-avance={e} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-3)', padding: 'var(--space-3) 0', borderTop: '1px solid var(--border-hairline)' }}>
             <strong style={{ font: 'var(--type-body-strong)', color: 'var(--text-strong)', minWidth: 90 }}>{ESTACION_LABEL[e]}</strong>
-            {LETRAS.map((l) => (
+            {CASILLAS[e].map(({ letra: l, texto }) => (
               <span key={l} style={{ font: 'var(--type-label)', color: fila?.[l] ? 'var(--state-success)' : 'var(--text-faint)' }}>
-                {l.toUpperCase()} {fila?.[l] ? '✓' : '·'}
+                {texto} {fila?.[l] ? '✓' : '·'}
                 {fila?.[l] && fila[`${l}_por`] && <span style={{ font: 'var(--type-caption)', color: 'var(--text-muted)' }}> {fila[`${l}_por`]}</span>}
               </span>
             ))}
@@ -150,7 +149,7 @@ export function AvanceTaller({ orden, hermanas, alCambiar }: Props) {
             `Se borran las marcas de ${ESTACION_LABEL[estacion]} y de las estaciones siguientes.`
           ) : (
             <>
-              El pedido {orden.pedidoNumero} ({piezas.length} {piezas.length === 1 ? 'mueble' : 'muebles'}) quedará como <strong>entregado en Shopify</strong>. Shopify puede avisar al cliente.
+              El pedido {orden.pedidoNumero} ({piezas.length} {piezas.length === 1 ? 'mueble' : 'muebles'}) quedará como {orden.shopifyOrderId.startsWith('MANUAL-') ? <strong>entregado (pedido manual: no se cambia nada en Shopify)</strong> : <><strong>entregado en Shopify</strong>. Shopify puede avisar al cliente.</>}
             </>
           )}
         </Dialogo>

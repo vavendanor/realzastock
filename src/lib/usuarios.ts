@@ -1,5 +1,5 @@
 import type { Estacion, Usuario, UserRole } from '../types'
-import { ESTACION_LABEL, ESTACIONES } from './estaciones'
+import { ESTACION_LABEL, ESTACIONES, ESTACIONES_DE_CUENTA } from './estaciones'
 import { ROLES_ACTIVOS } from './modulos'
 import { supabase } from './supabaseClient'
 
@@ -10,7 +10,10 @@ export const ROL_LABEL: Record<UserRole, string> = {
 
 export const opcionesDeRol = () => ROLES_ACTIVOS.map((r) => ({ value: r, label: ROL_LABEL[r] }))
 
+/* Estaciones de trabajo por mueble (para planificar y devolver). */
 export const opcionesDeEstacion = () => ESTACIONES.map((e) => ({ value: e, label: ESTACION_LABEL[e] }))
+/* Estaciones que se pueden asignar a una cuenta de operario (incluye Despacho). */
+export const opcionesDeEstacionDeCuenta = () => ESTACIONES_DE_CUENTA.map((e) => ({ value: e, label: ESTACION_LABEL[e] }))
 
 interface UsuarioRaw {
   id: string

@@ -3,8 +3,10 @@ import { supabase } from './supabaseClient'
 /* Lo que ve y hace un operario. Todo pasa por funciones de la base de datos que solo
    entregan y cambian los muebles de SU estación (migración 0021). */
 
-export type Letra = 'b' | 'i' | 'a' | 'c'
-export const LETRAS: Letra[] = ['b', 'i', 'a', 'c']
+import { CASILLAS, type Letra } from './estaciones'
+import type { Estacion } from '../types'
+
+export type { Letra }
 
 export interface PiezaEstacion {
   id: string
@@ -37,7 +39,8 @@ export interface PiezaEstacion {
   similares: { numero: string; dia: string | null }[] | null
 }
 
-export const letrasFaltantes = (p: Pick<PiezaEstacion, Letra>) => LETRAS.filter((l) => !p[l]).map((l) => l.toUpperCase())
+/* Las casillas de la estación que faltan por marcar, con el nombre que ve el operario. */
+export const letrasFaltantes = (p: Pick<PiezaEstacion, Letra>, estacion: Estacion) => CASILLAS[estacion].filter((c) => !p[c.letra]).map((c) => c.texto)
 
 export async function listarPiezasDeEstacion(): Promise<PiezaEstacion[]> {
   const { data, error } = await supabase.rpc('estacion_piezas')
@@ -54,3 +57,23 @@ export const marcarLetra = (id: string, letra: Letra, valor: boolean) => llamar(
 export const darListo = (id: string, confirmado: boolean) => llamar('estacion_listo', { p_orden_id: id, p_confirmado: confirmado })
 export const deshacerListo = (id: string, motivo = '') => llamar('estacion_deshacer', { p_orden_id: id, p_motivo: motivo.trim() || null })
 
+
+/* Un pedido listo para despachar: todos sus muebles ya pasaron por Control de calidad. Solo lo entrega la
+   base de datos a las cuentas de Despacho y a los administradores (migración 0028). */
+export interface PedidoDespacho {
+  shopify_order_id: string
+  pedido_numero: string
+  cliente: string | null
+  telefono: string | null
+  direccion: string | null
+  comuna: string | null
+  region: string | null
+  notas: string | null
+  muebles: { numero: string; tipo: string | null; modelo: string | null; cm: string | null; orientacion: string | null; tela: string | null; patas: string | null; estado: string }[]
+}
+
+export async function listarPedidosDespacho(): Promise<PedidoDespacho[]> {
+  const { data, error } = await supabase.rpc('despacho_pedidos')
+  if (error) throw new Error(error.message)
+  return (data ?? []) as PedidoDespacho[]
+}
